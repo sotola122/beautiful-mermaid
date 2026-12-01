@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { assertFiniteGeometry, BM_E_NONFINITE_GEOMETRY } from "../geometry-guard.ts";
+import { assertFiniteGeometry, BM_E_EMPTY_DIAGRAM, BM_E_NONFINITE_GEOMETRY } from "../geometry-guard.ts";
+import { renderMermaidSVG } from "../index.ts";
 import { DiagramRenderError } from "../errors.ts";
 
 describe("assertFiniteGeometry", () => {
@@ -38,5 +39,18 @@ describe("assertFiniteGeometry", () => {
       nodes: new Map([["A", { x: Number.NaN, y: 0 }]]),
     };
     expect(() => assertFiniteGeometry(layout, "er")).toThrow(DiagramRenderError);
+  });
+
+  test("an empty diagram is reported as empty, not as non-finite geometry", () => {
+    for (const source of ["graph TD", "stateDiagram-v2", "sequenceDiagram", "classDiagram", "erDiagram"]) {
+      try {
+        renderMermaidSVG(source);
+        throw new Error("expected DiagramRenderError");
+      } catch (error) {
+        expect(error).toBeInstanceOf(DiagramRenderError);
+        expect((error as DiagramRenderError).diagnostics[0]?.code).toBe(BM_E_EMPTY_DIAGRAM);
+        expect((error as DiagramRenderError).message).toContain("nothing to draw");
+      }
+    }
   });
 });

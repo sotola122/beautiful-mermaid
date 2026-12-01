@@ -5,6 +5,7 @@ import { layoutSwimlane } from "./layout.ts";
 import { parseSwimlane } from "./parser.ts";
 import { renderSwimlaneSvg } from "./renderer.ts";
 import type { DiagramColors } from "../theme.ts";
+import { withFontMetrics } from "../text-metrics.ts";
 
 export function renderSwimlaneSVG(
   source: string,
@@ -19,14 +20,16 @@ export function renderSwimlaneSVG(
   if (errors.length) {
     throw new DiagramRenderError(errors[0]?.message ?? "swimlane parse failed", errors);
   }
-  const layout = layoutSwimlane(parsed.diagram, { ...options, idPrefix });
-  assertFiniteGeometry(layout, "swimlane");
-  return renderSwimlaneSvg(
-    layout,
-    { ...colors, swimlane: options.swimlane ?? colors.swimlane },
-    font,
-    transparent,
-    idPrefix,
-    parsed.diagram.accessibility,
-  );
+  return withFontMetrics(font, () => {
+    const layout = layoutSwimlane(parsed.diagram, { ...options, font, idPrefix });
+    assertFiniteGeometry(layout, "swimlane");
+    return renderSwimlaneSvg(
+      layout,
+      { ...colors, swimlane: options.swimlane ?? colors.swimlane },
+      font,
+      transparent,
+      idPrefix,
+      parsed.diagram.accessibility,
+    );
+  });
 }

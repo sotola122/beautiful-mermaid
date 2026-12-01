@@ -4,6 +4,7 @@ import { svgOpenTag, buildStyleBlock } from './theme.ts'
 import { FONT_SIZES, FONT_WEIGHTS, STROKE_WIDTHS, ARROW_HEAD, estimateTextWidth, TEXT_BASELINE_SHIFT } from './styles.ts'
 import { measureMultilineText } from './text-metrics.ts'
 import { renderMultilineText, renderMultilineTextWithBackground, escapeXml } from './multiline-utils.ts'
+import { svgId } from './shared/svg-ids.ts'
 
 // ============================================================================
 // SVG renderer — converts a PositionedGraph into an SVG string.
@@ -31,20 +32,23 @@ import { renderMultilineText, renderMultilineTextWithBackground, escapeXml } fro
  *                 These are set as CSS custom properties on the <svg> tag.
  *                 All element colors reference derived --_xxx variables.
  * @param transparent - If true, renders with transparent background.
+ * @param idPrefix - Prefix for marker ids, unique per SVG embedded in one page.
  */
 export function renderSvg(
   graph: PositionedGraph,
   colors: DiagramColors,
   font: string = 'Inter',
-  transparent: boolean = false
+  transparent: boolean = false,
+  idPrefix: string = ''
 ): string {
+  const arrowId = svgId(idPrefix, 'arrowhead')
   const parts: string[] = []
 
   // SVG root with CSS variables + style block + defs
   parts.push(svgOpenTag(graph.width, graph.height, colors, transparent))
   parts.push(buildStyleBlock(font, false))
   parts.push('<defs>')
-  parts.push(arrowMarkerDefs())
+  parts.push(arrowMarkerDefs(arrowId))
   // Per-color arrow markers for edges with custom stroke via linkStyle
   const customStrokeColors = new Set<string>()
   for (const edge of graph.edges) {
@@ -53,7 +57,7 @@ export function renderSvg(
     }
   }
   for (const color of customStrokeColors) {
-    parts.push(arrowMarkerDefsForColor(color))
+    parts.push(arrowMarkerDefsForColor(color, arrowId))
   }
   parts.push('</defs>')
 
@@ -65,7 +69,7 @@ export function renderSvg(
   // 2. Edges (polylines — rendered behind nodes)
   // Each edge is a <polyline> with semantic data-* attributes
   for (const edge of graph.edges) {
-    parts.push(renderEdge(edge))
+    parts.push(renderEdge(edge, arrowId))
   }
 
   // 3. Edge labels (positioned at midpoint of edge)
@@ -95,7 +99,7 @@ export function renderSvg(
  * The reverse marker uses orient="auto-start-reverse" to flip automatically.
  * Arrow color uses var(--_arrow) CSS variable.
  */
-function arrowMarkerDefs(): string {
+function arrowMarkerDefs(arrowId: string): string {
   const w = ARROW_HEAD.width
   const h = ARROW_HEAD.height
   // Arrow polygons have both fill and a thin stroke for better definition at small sizes
@@ -104,11 +108,11 @@ function arrowMarkerDefs(): string {
   const refX = w - 1
   return (
     // Forward arrow (marker-end) — orient="auto" ensures arrow points along line direction
-    `  <marker id="arrowhead" markerWidth="${w}" markerHeight="${h}" refX="${refX}" refY="${h / 2}" orient="auto">` +
+    `  <marker id="${arrowId}" markerWidth="${w}" markerHeight="${h}" refX="${refX}" refY="${h / 2}" orient="auto">` +
     `\n    <polygon points="0 0, ${w} ${h / 2}, 0 ${h}" ${arrowStyle} />` +
     `\n  </marker>` +
     // Reverse arrow (marker-start) — refX=1 so it sits at the line start with slight offset, auto-start-reverse flips it
-    `\n  <marker id="arrowhead-start" markerWidth="${w}" markerHeight="${h}" refX="1" refY="${h / 2}" orient="auto-start-reverse">` +
+    `\n  <marker id="${arrowId}-start" markerWidth="${w}" markerHeight="${h}" refX="1" refY="${h / 2}" orient="auto-start-reverse">` +
     `\n    <polygon points="${w} 0, 0 ${h / 2}, ${w} ${h}" ${arrowStyle} />` +
     `\n  </marker>`
   )
@@ -118,7 +122,7 @@ function arrowMarkerDefs(): string {
  * Generate arrow markers tinted to a specific color (for linkStyle stroke overrides).
  * IDs are suffixed with a sanitized color string to avoid collisions.
  */
-function arrowMarkerDefsForColor(color: string): string {
+function arrowMarkerDefsForColor(color: string, arrowId: string): string {
   const w = ARROW_HEAD.width
   const h = ARROW_HEAD.height
   const escaped = escapeAttr(color)
@@ -126,10 +130,10 @@ function arrowMarkerDefsForColor(color: string): string {
   const refX = w - 1
   const suffix = markerSuffix(color)
   return (
-    `  <marker id="arrowhead-${suffix}" markerWidth="${w}" markerHeight="${h}" refX="${refX}" refY="${h / 2}" orient="auto">` +
+    `  <marker id="${arrowId}-${suffix}" markerWidth="${w}" markerHeight="${h}" refX="${refX}" refY="${h / 2}" orient="auto">` +
     `\n    <polygon points="0 0, ${w} ${h / 2}, 0 ${h}" ${arrowStyle} />` +
     `\n  </marker>` +
-    `\n  <marker id="arrowhead-start-${suffix}" markerWidth="${w}" markerHeight="${h}" refX="1" refY="${h / 2}" orient="auto-start-reverse">` +
+    `\n  <marker id="${arrowId}-start-${suffix}" markerWidth="${w}" markerHeight="${h}" refX="1" refY="${h / 2}" orient="auto-start-reverse">` +
     `\n    <polygon points="${w} 0, 0 ${h / 2}, ${w} ${h}" ${arrowStyle} />` +
     `\n  </marker>`
   )
@@ -194,7 +198,7 @@ function renderGroup(group: PositionedGroup, font: string): string {
 // Edge rendering
 // ============================================================================
 
-function renderEdge(edge: PositionedEdge): string {
+function renderEdge(edge: PositionedEdge, arrowId: string): string {
   if (edge.points.length < 2) return ''
 
   const pathData = pointsToPolylinePath(edge.points)
@@ -207,8 +211,8 @@ function renderEdge(edge: PositionedEdge): string {
   // Use color-specific markers when edge has a custom stroke from linkStyle
   const suffix = edge.inlineStyle?.stroke ? `-${markerSuffix(edge.inlineStyle.stroke)}` : ''
   let markers = ''
-  if (edge.hasArrowEnd) markers += ` marker-end="url(#arrowhead${suffix})"`
-  if (edge.hasArrowStart) markers += ` marker-start="url(#arrowhead-start${suffix})"`
+  if (edge.hasArrowEnd) markers += ` marker-end="url(#${arrowId}${suffix})"`
+  if (edge.hasArrowStart) markers += ` marker-start="url(#${arrowId}-start${suffix})"`
 
   // Semantic data attributes for edge identification and inspection:
   // - class="edge": CSS targeting and type identification

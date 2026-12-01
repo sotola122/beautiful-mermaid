@@ -1,6 +1,7 @@
 import type { SequenceDiagram, PositionedSequenceDiagram, PositionedActor, Lifeline, PositionedMessage, Activation, PositionedBlock, PositionedNote } from './types.ts'
 import type { RenderOptions } from '../types.ts'
 import { estimateTextWidth, FONT_SIZES, FONT_WEIGHTS } from '../styles.ts'
+import { LINE_HEIGHT_RATIO } from '../text-metrics.ts'
 
 /**
  * Widest rendered line of a (possibly multi-line) label.
@@ -79,21 +80,32 @@ export function layoutSequenceDiagram(
     return Math.max(textW + SEQ.actorPadX * 2, 80)
   })
 
+  // Build actor ID → index lookup
+  const actorIndex = new Map<string, number>()
+  for (let i = 0; i < diagram.actors.length; i++) {
+    actorIndex.set(diagram.actors[i]!.id, i)
+  }
+
+  // A message label between neighbouring actors must fit between their
+  // lifelines, or it runs across the next lifeline.
+  const labelGap = new Array<number>(diagram.actors.length).fill(0)
+  for (const msg of diagram.messages) {
+    const a = actorIndex.get(msg.from) ?? 0
+    const b = actorIndex.get(msg.to) ?? 0
+    if (Math.abs(a - b) !== 1) continue
+    const right = Math.max(a, b)
+    labelGap[right] = Math.max(labelGap[right]!, maxLabelLineWidth(msg.label, FONT_SIZES.edgeLabel, FONT_WEIGHTS.edgeLabel) + 24)
+  }
+
   // Build actor center X positions with minimum gap
   const actorCenterX: number[] = []
   let currentX = SEQ.padding + actorWidths[0]! / 2
   for (let i = 0; i < diagram.actors.length; i++) {
     if (i > 0) {
-      const minGap = Math.max(SEQ.actorGap, (actorWidths[i - 1]! + actorWidths[i]!) / 2 + 40)
+      const minGap = Math.max(SEQ.actorGap, (actorWidths[i - 1]! + actorWidths[i]!) / 2 + 40, labelGap[i]!)
       currentX += minGap
     }
     actorCenterX.push(currentX)
-  }
-
-  // Build actor ID → index lookup
-  const actorIndex = new Map<string, number>()
-  for (let i = 0; i < diagram.actors.length; i++) {
-    actorIndex.set(diagram.actors[i]!.id, i)
   }
 
   // 2. Position actors at the top
@@ -109,25 +121,52 @@ export function layoutSequenceDiagram(
   }))
 
   // 3. Stack messages vertically
-  let messageY = actorY + SEQ.actorHeight + SEQ.headerGap
+  // A stick-figure actor paints its label below the actor box (renderer:
+  // centred at y + height + 14), so the first message label must start below it.
+  const actorLabelDrop = diagram.actors.some(a => a.type === 'actor')
+    ? 14 + (FONT_SIZES.nodeLabel * LINE_HEIGHT_RATIO) / 2
+    : 0
+  let messageY = actorY + SEQ.actorHeight + SEQ.headerGap + actorLabelDrop
+  const edgeLineHeight = FONT_SIZES.edgeLabel * LINE_HEIGHT_RATIO
   const messages: PositionedMessage[] = []
+
+  // Nesting: blocks are listed innermost-first (pushed on `end`), so every
+  // block nested in another comes earlier in the list. `innerLevels` is how
+  // many levels of blocks a block wraps; `headerRank` counts the nested blocks
+  // that open at the same message, whose header tabs stack inside this one.
+  const innerLevels: number[] = []
+  const headerRank: number[] = []
+  diagram.blocks.forEach((block, i) => {
+    let levels = 0
+    let rank = 0
+    for (let j = 0; j < i; j++) {
+      const inner = diagram.blocks[j]!
+      if (inner.startIndex < block.startIndex || inner.endIndex > block.endIndex) continue
+      levels = Math.max(levels, innerLevels[j]! + 1)
+      if (inner.startIndex === block.startIndex) rank++
+    }
+    innerLevels.push(levels)
+    headerRank.push(rank)
+  })
 
   // Pre-scan blocks to determine which message indices need extra vertical
   // space for block headers (e.g. "alt [Valid credentials]") or divider
   // labels (e.g. "[else Invalid]"). Without this, messages inside blocks
   // overlap with the header/divider text that sits above them.
   const extraSpaceBefore = new Map<number, number>()
-  for (const block of diagram.blocks) {
-    // First message in the block needs room for the block header label
-    const prev = extraSpaceBefore.get(block.startIndex) ?? 0
-    extraSpaceBefore.set(block.startIndex, Math.max(prev, SEQ.blockHeaderExtra))
+  const addSpaceBefore = (index: number, space: number) =>
+    extraSpaceBefore.set(index, (extraSpaceBefore.get(index) ?? 0) + space)
+  diagram.blocks.forEach((block, i) => {
+    // First message in the block needs room for the block header label;
+    // nested blocks opening at the same message each add their own tab.
+    addSpaceBefore(block.startIndex, SEQ.blockHeaderExtra)
 
     // Each divider (else/and) needs room for the divider label
-    for (const div of block.dividers) {
-      const prevDiv = extraSpaceBefore.get(div.index) ?? 0
-      extraSpaceBefore.set(div.index, Math.max(prevDiv, SEQ.dividerExtra))
-    }
-  }
+    for (const div of block.dividers) addSpaceBefore(div.index, SEQ.dividerExtra)
+
+    // An outer block's bottom edge sits below its nested blocks' edges.
+    if (innerLevels[i]! > 0) addSpaceBefore(block.endIndex + 1, innerLevels[i]! * SEQ.blockPadBottom)
+  })
 
   // Pre-group notes by the message index they follow, so we can position
   // them inline during the message stacking loop (avoids overlap bugs).
@@ -154,6 +193,8 @@ export function layoutSequenceDiagram(
     // Add extra vertical space if this message sits below a block header or divider
     const extra = extraSpaceBefore.get(msgIdx) ?? 0
     if (extra > 0) messageY += extra
+    // A multi-line label above the arrow needs one more line height per extra line.
+    if (!isSelf) messageY += (msg.label.split('\n').length - 1) * edgeLineHeight
 
     const x1 = actorCenterX[fromIdx]!
     const x2 = actorCenterX[toIdx]!
@@ -214,9 +255,9 @@ export function layoutSequenceDiagram(
       for (const note of notesForMsg) {
         const noteW = Math.max(
           SEQ.noteWidth,
-          estimateTextWidth(note.text, FONT_SIZES.edgeLabel, FONT_WEIGHTS.edgeLabel) + SEQ.notePadX * 2
+          maxLabelLineWidth(note.text, FONT_SIZES.edgeLabel, FONT_WEIGHTS.edgeLabel) + SEQ.notePadX * 2
         )
-        const noteH = FONT_SIZES.edgeLabel + SEQ.notePadY * 2
+        const noteH = note.text.split('\n').length * edgeLineHeight + SEQ.notePadY * 2
 
         // X positioning based on actor position and note type
         const firstActorIdx = actorIndex.get(note.actorIds[0] ?? '') ?? 0
@@ -271,12 +312,14 @@ export function layoutSequenceDiagram(
   }
 
   // 4. Position blocks (loop/alt/opt)
-  const blocks: PositionedBlock[] = diagram.blocks.map(block => {
-    // Block spans from the Y of startIndex to endIndex messages
+  const blocks: PositionedBlock[] = diagram.blocks.map((block, blockIdx) => {
+    // Block spans from the Y of startIndex to endIndex messages; an outer
+    // block keeps a margin around the blocks nested inside it.
+    const levels = innerLevels[blockIdx]!
     const startMsg = messages[block.startIndex]
     const endMsg = messages[block.endIndex]
-    const blockTop = (startMsg?.y ?? messageY) - SEQ.blockPadTop
-    const blockBottom = (endMsg?.y ?? messageY) + SEQ.blockPadBottom + 12
+    const blockTop = (startMsg?.y ?? messageY) - SEQ.blockPadTop - headerRank[blockIdx]! * SEQ.blockHeaderExtra
+    const blockBottom = (endMsg?.y ?? messageY) + SEQ.blockPadBottom + 12 + levels * SEQ.blockPadBottom
 
     // Block width spans all actors involved in its messages
     const involvedActors = new Set<number>()
@@ -293,43 +336,41 @@ export function layoutSequenceDiagram(
     }
     const minIdx = Math.min(...involvedActors)
     const maxIdx = Math.max(...involvedActors)
-    const blockLeft = actorCenterX[minIdx]! - actorWidths[minIdx]! / 2 - SEQ.blockPadX
-    const blockRight = actorCenterX[maxIdx]! + actorWidths[maxIdx]! / 2 + SEQ.blockPadX
+    const padX = SEQ.blockPadX * (1 + levels)
+    const blockLeft = actorCenterX[minIdx]! - actorWidths[minIdx]! / 2 - padX
+    const blockRight = actorCenterX[maxIdx]! + actorWidths[maxIdx]! / 2 + padX
 
-    // Position dividers — offset from message Y so the divider label text
-    // (rendered at divider.y + 14 in the renderer) clears the message label
-    // (rendered at msg.y - 6).
-    //
-    // Default offset 28 gives ~8px baseline clearance, which is sufficient
-    // when the divider label (left-aligned at block edge) and message label
-    // (centered between actors) don't share horizontal space. When they DO
-    // overlap horizontally (e.g. long divider labels like "[Account locked]"
-    // next to centered message labels like "403 Forbidden"), we increase the
-    // offset to 36 so text bounding boxes have ~5px visual clearance.
+    // Position dividers above their first message. The renderer centres the
+    // divider label at divider.y + 14 and the message label at msg.y - 10.
+    // Offset 28 suffices when the left-aligned divider label and the message
+    // label do not share horizontal space; when they do (e.g. "[Account
+    // locked]" next to "403 Forbidden"), the divider moves up until its label
+    // bottom clears the message label top by 2px.
     const dividers = block.dividers.map(d => {
       const msg = messages[d.index]
       const msgY = msg?.y ?? messageY
       let offset = 28
 
-      // Dynamic overlap detection: increase offset when the divider label
-      // and message label occupy the same horizontal region, which would
-      // cause vertical text overlap at the default 8px baseline gap.
       if (d.label && msg?.label) {
         const divLabelText = `[${d.label}]`
-        const divLabelW = estimateTextWidth(divLabelText, FONT_SIZES.edgeLabel, FONT_WEIGHTS.edgeLabel)
+        const divLabelW = maxLabelLineWidth(divLabelText, FONT_SIZES.edgeLabel, FONT_WEIGHTS.edgeLabel)
         const divLabelLeft = blockLeft + 8
         const divLabelRight = divLabelLeft + divLabelW
 
-        const msgLabelW = estimateTextWidth(msg.label, FONT_SIZES.edgeLabel, FONT_WEIGHTS.edgeLabel)
-        // Self-messages render labels at x1 + 36 (left-aligned); normal
+        const msgLabelW = maxLabelLineWidth(msg.label, FONT_SIZES.edgeLabel, FONT_WEIGHTS.edgeLabel)
+        // Self-messages render labels at x1 + 38 (left-aligned); normal
         // messages center the label between the two actor lifelines.
         const msgLabelLeft = msg.isSelf
-          ? msg.x1 + 36
+          ? msg.x1 + 38
           : (msg.x1 + msg.x2) / 2 - msgLabelW / 2
         const msgLabelRight = msgLabelLeft + msgLabelW
 
         if (divLabelRight > msgLabelLeft && divLabelLeft < msgLabelRight) {
-          offset = 36
+          // Divider label centred at divider.y + 14; message label lines stack
+          // upwards from a last line centred at msg.y - 10.
+          const divLines = d.label.split('\n').length
+          const msgLines = msg.label.split('\n').length
+          offset = Math.max(offset, 10 + 14 + 2 + ((divLines + 1) * edgeLineHeight) / 2 + (msgLines - 1) * edgeLineHeight)
         }
       }
 

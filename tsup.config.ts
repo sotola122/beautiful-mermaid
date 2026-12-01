@@ -6,12 +6,10 @@ export default defineConfig({
     "swimlane/index": "src/swimlane/index.ts",
   },
   format: ["esm"],
-  dts: {
-    compilerOptions: {
-      skipLibCheck: true,
-      strict: false,
-    },
-  },
+  // Declarations come from `tsc -p tsconfig.build.json` (see the build
+  // script): tsup's dts step needs the TypeScript compiler API, which
+  // TypeScript 7 no longer ships.
+  dts: false,
   splitting: false,
   sourcemap: true,
   clean: true,

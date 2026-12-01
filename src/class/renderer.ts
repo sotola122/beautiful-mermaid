@@ -4,6 +4,7 @@ import { svgOpenTag, buildStyleBlock } from '../theme.ts'
 import { FONT_SIZES, FONT_WEIGHTS, STROKE_WIDTHS, estimateTextWidth, TEXT_BASELINE_SHIFT } from '../styles.ts'
 import { CLS } from './layout.ts'
 import { renderMultilineText, escapeXml as escapeXmlUtil } from '../multiline-utils.ts'
+import { svgId } from '../shared/svg-ids.ts'
 
 // ============================================================================
 // Class diagram SVG renderer
@@ -36,7 +37,8 @@ export function renderClassSvg(
   diagram: PositionedClassDiagram,
   colors: DiagramColors,
   font: string = 'Inter',
-  transparent: boolean = false
+  transparent: boolean = false,
+  idPrefix: string = ''
 ): string {
   const parts: string[] = []
 
@@ -44,12 +46,12 @@ export function renderClassSvg(
   parts.push(svgOpenTag(diagram.width, diagram.height, colors, transparent))
   parts.push(buildStyleBlock(font, true))
   parts.push('<defs>')
-  parts.push(relationshipMarkerDefs())
+  parts.push(relationshipMarkerDefs(idPrefix))
   parts.push('</defs>')
 
   // 1. Relationship lines (rendered behind boxes)
   for (const rel of diagram.relationships) {
-    parts.push(renderRelationship(rel))
+    parts.push(renderRelationship(rel, idPrefix))
   }
 
   // 2. Class boxes
@@ -82,22 +84,22 @@ export function renderClassSvg(
  *
  * Uses var(--_arrow) for fill/stroke and var(--bg) for hollow marker fills.
  */
-function relationshipMarkerDefs(): string {
+function relationshipMarkerDefs(idPrefix: string): string {
   return (
     // Hollow triangle (inheritance, realization) — points at target
-    `  <marker id="cls-inherit" markerWidth="12" markerHeight="10" refX="12" refY="5" orient="auto-start-reverse">` +
+    `  <marker id="${svgId(idPrefix, 'cls-inherit')}" markerWidth="12" markerHeight="10" refX="12" refY="5" orient="auto-start-reverse">` +
     `\n    <polygon points="0 0, 12 5, 0 10" fill="var(--bg)" stroke="var(--_arrow)" stroke-width="1.5" />` +
     `\n  </marker>` +
     // Filled diamond (composition) — points at source
-    `\n  <marker id="cls-composition" markerWidth="12" markerHeight="10" refX="0" refY="5" orient="auto-start-reverse">` +
+    `\n  <marker id="${svgId(idPrefix, 'cls-composition')}" markerWidth="12" markerHeight="10" refX="0" refY="5" orient="auto-start-reverse">` +
     `\n    <polygon points="6 0, 12 5, 6 10, 0 5" fill="var(--_arrow)" stroke="var(--_arrow)" stroke-width="1" />` +
     `\n  </marker>` +
     // Hollow diamond (aggregation) — points at source
-    `\n  <marker id="cls-aggregation" markerWidth="12" markerHeight="10" refX="0" refY="5" orient="auto-start-reverse">` +
+    `\n  <marker id="${svgId(idPrefix, 'cls-aggregation')}" markerWidth="12" markerHeight="10" refX="0" refY="5" orient="auto-start-reverse">` +
     `\n    <polygon points="6 0, 12 5, 6 10, 0 5" fill="var(--bg)" stroke="var(--_arrow)" stroke-width="1.5" />` +
     `\n  </marker>` +
     // Open arrow (association, dependency)
-    `\n  <marker id="cls-arrow" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto-start-reverse">` +
+    `\n  <marker id="${svgId(idPrefix, 'cls-arrow')}" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto-start-reverse">` +
     `\n    <polyline points="0 0, 8 3, 0 6" fill="none" stroke="var(--_arrow)" stroke-width="1.5" />` +
     `\n  </marker>`
   )
@@ -238,7 +240,7 @@ function renderMember(member: ClassMember, x: number, y: number): string {
  * Render a relationship line with appropriate markers and semantic attributes.
  * Includes data-* attributes for programmatic inspection.
  */
-function renderRelationship(rel: PositionedClassRelationship): string {
+function renderRelationship(rel: PositionedClassRelationship, idPrefix: string): string {
   if (rel.points.length < 2) return ''
 
   const pathData = rel.points.map(p => `${p.x},${p.y}`).join(' ')
@@ -246,7 +248,7 @@ function renderRelationship(rel: PositionedClassRelationship): string {
   const dashArray = isDashed ? ' stroke-dasharray="6 4"' : ''
 
   // Determine markers based on relationship type and which end has the marker
-  const markers = getRelationshipMarkers(rel.type, rel.markerAt)
+  const markers = getRelationshipMarkers(rel.type, rel.markerAt, idPrefix)
 
   // Build semantic data attributes for relationship inspection:
   // - class="class-relationship": CSS targeting
@@ -284,9 +286,10 @@ function renderRelationship(rel: PositionedClassRelationship): string {
  *   - 'from' → marker-start (prefix arrows like `<|--`, `*--`, `o--`)
  *   - 'to'   → marker-end   (suffix arrows like `..|>`, `-->`, `--*`)
  */
-function getRelationshipMarkers(type: RelationshipType, markerAt: 'from' | 'to'): string {
-  const markerId = getMarkerDefId(type)
-  if (!markerId) return ''
+function getRelationshipMarkers(type: RelationshipType, markerAt: 'from' | 'to', idPrefix: string): string {
+  const markerDefId = getMarkerDefId(type)
+  if (!markerDefId) return ''
+  const markerId = svgId(idPrefix, markerDefId)
 
   if (markerAt === 'from') {
     return ` marker-start="url(#${markerId})"`

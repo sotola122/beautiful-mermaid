@@ -208,18 +208,21 @@ function parseMember(line: string): { member: ClassMember; isMethod: boolean } |
     }
   }
 
-  // It's an attribute: [Type] name or name Type
-  // Common patterns: "String name", "+int age", "name"
-  const parts = rest.split(/\s+/)
-  let name: string
+  // It's an attribute. Only two shapes are structured (name + type):
+  //   "Type name"  e.g. "String name", "Map~string, List~int~~ m"
+  //   "name: Type" e.g. "age: int"
+  // Anything else ("coordinates coin workflow", "TG / CCU workflow") is free
+  // text and is kept verbatim, as Mermaid prints it.
+  let name = rest
   let type: string | undefined
-
-  if (parts.length >= 2) {
-    // "Type name" pattern
-    type = parts[0]
-    name = parts.slice(1).join(' ')
-  } else {
-    name = parts[0] ?? rest
+  const colonForm = rest.match(/^([A-Za-z_][\w]*[$*]?)\s*:\s*(\S.*)$/)
+  const typeForm = rest.match(/^(.+?)\s+([A-Za-z_][\w]*[$*]?)$/)
+  if (colonForm) {
+    name = colonForm[1]!
+    type = colonForm[2]!.trim()
+  } else if (typeForm && !/\s/.test(typeForm[1]!.replace(/~.*~/, ''))) {
+    type = typeForm[1]!
+    name = typeForm[2]!
   }
 
   const isStatic = name.endsWith('$')

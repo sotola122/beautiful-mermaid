@@ -11,6 +11,8 @@
 // colors, and the SVG adapts. No light/dark mode detection needed.
 // ============================================================================
 
+import { escapeXml } from './multiline-utils.ts'
+
 // ============================================================================
 // Types
 // ============================================================================
@@ -249,7 +251,7 @@ export function fromShikiTheme(theme: ShikiThemeLike): DiagramColors {
  */
 export function buildStyleBlock(font: string, hasMonoFont: boolean): string {
   const fontImports = [
-    `@import url('https://fonts.googleapis.com/css2?family=${encodeURIComponent(font)}:wght@400;500;600;700&amp;display=swap');`,
+    `@import url('https://fonts.googleapis.com/css2?family=${encodeURIComponent(font).replace(/'/g, '%27')}:wght@400;500;600;700&amp;display=swap');`,
     ...(hasMonoFont
       ? [`@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;display=swap');`]
       : []),
@@ -275,7 +277,7 @@ export function buildStyleBlock(font: string, hasMonoFont: boolean): string {
   return [
     '<style>',
     `  ${fontImports.join('\n  ')}`,
-    `  text { font-family: '${font}', system-ui, sans-serif; }`,
+    `  text { font-family: '${escapeXml(font.replace(/[\\']/g, '\\$&'))}', system-ui, sans-serif; }`,
     ...(hasMonoFont ? [`  .mono { font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', ui-monospace, monospace; }`] : []),
     `  svg {${derivedVars}`,
     `  }`,
@@ -311,6 +313,6 @@ export function svgOpenTag(
 
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" ` +
-    `width="${width}" height="${height}" style="${vars}${bgStyle}">`
+    `width="${width}" height="${height}" style="${escapeXml(vars)}${bgStyle}">`
   )
 }

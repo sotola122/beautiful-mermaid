@@ -1,12 +1,15 @@
 import { DiagramRenderError, type DiagramDiagnostic } from './errors.ts'
 
 export const BM_E_NONFINITE_GEOMETRY = 'BM_E_NONFINITE_GEOMETRY'
+/** The layout has no positive size: the source declares no drawable element. */
+export const BM_E_EMPTY_DIAGRAM = 'BM_E_EMPTY_DIAGRAM'
 
-const DIMENSION_KEYS = new Set(['width', 'height'])
+const MAX_PROBLEMS = 8
 
 /**
  * Walk a layout result and throw `DiagramRenderError` when any numeric
- * value is non-finite, or when a `width`/`height` is not positive.
+ * value is non-finite (`BM_E_NONFINITE_GEOMETRY`), or when the top-level
+ * `width`/`height` is not positive (`BM_E_EMPTY_DIAGRAM`).
  *
  * Layout engines (ELK, sequence, xychart, swimlane) all produce plain
  * objects, arrays and Maps of numbers, so a single structural walk is
@@ -14,19 +17,14 @@ const DIMENSION_KEYS = new Set(['width', 'height'])
  * `undefined` are ignored.
  */
 export function assertFiniteGeometry(layout: unknown, kind: string): void {
-  const problems: string[] = []
+  const problems: DiagramDiagnostic[] = []
   const seen = new WeakSet<object>()
 
-  const visit = (value: unknown, path: string): void => {
-    if (problems.length >= 8) return
+  const visit = (value: unknown, path: string, root: boolean): void => {
+    if (problems.length >= MAX_PROBLEMS) return
     if (typeof value === 'number') {
       if (!Number.isFinite(value)) {
-        problems.push(`${path} = ${String(value)}`)
-        return
-      }
-      const key = path.slice(path.lastIndexOf('.') + 1)
-      if (DIMENSION_KEYS.has(key) && value <= 0 && isRootDimension(path)) {
-        problems.push(`${path} = ${value} (must be > 0)`)
+        problems.push({ code: BM_E_NONFINITE_GEOMETRY, severity: 'error', message: `${path} = ${value}`, path })
       }
       return
     }
@@ -35,37 +33,39 @@ export function assertFiniteGeometry(layout: unknown, kind: string): void {
     seen.add(value)
 
     if (Array.isArray(value)) {
-      value.forEach((item, index) => visit(item, `${path}[${index}]`))
+      value.forEach((item, index) => visit(item, `${path}[${index}]`, false))
       return
     }
     if (value instanceof Map) {
-      for (const [k, v] of value) visit(v, `${path}[${String(k)}]`)
+      for (const [k, v] of value) visit(v, `${path}[${String(k)}]`, false)
       return
     }
     if (value instanceof Set) {
       let index = 0
-      for (const v of value) visit(v, `${path}[${index++}]`)
+      for (const v of value) visit(v, `${path}[${index++}]`, false)
       return
     }
-    for (const [k, v] of Object.entries(value)) visit(v, `${path}.${k}`)
+    for (const [k, v] of Object.entries(value)) {
+      const childPath = `${path}.${k}`
+      if (root && (k === 'width' || k === 'height') && typeof v === 'number' && v <= 0) {
+        problems.push({
+          code: BM_E_EMPTY_DIAGRAM,
+          severity: 'error',
+          message: `${childPath} = ${v} (must be > 0)`,
+          path: childPath,
+        })
+        continue
+      }
+      visit(v, childPath, false)
+    }
   }
 
-  visit(layout, kind)
+  visit(layout, kind, true)
 
-  if (problems.length === 0) return
-  const diagnostics: DiagramDiagnostic[] = problems.map((problem) => ({
-    code: BM_E_NONFINITE_GEOMETRY,
-    severity: 'error',
-    message: problem,
-    path: problem.split(' = ')[0],
-  }))
-  throw new DiagramRenderError(
-    `${kind}: layout produced non-finite geometry (${problems[0]})`,
-    diagnostics,
-  )
-}
-
-/** Only the top-level `width`/`height` of a layout must be strictly positive. */
-function isRootDimension(path: string): boolean {
-  return path.split('.').length === 2
+  const first = problems[0]
+  if (!first) return
+  const summary = first.code === BM_E_EMPTY_DIAGRAM
+    ? `${kind}: diagram has nothing to draw (${first.message})`
+    : `${kind}: layout produced non-finite geometry (${first.message})`
+  throw new DiagramRenderError(summary, problems)
 }

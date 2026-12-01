@@ -161,7 +161,10 @@ export interface RenderOptions {
   transparent?: boolean
   /** Enable hover tooltips on chart data points (xychart only). Default: false */
   interactive?: boolean
-  /** Stable prefix for SVG ids (swimlane markers/title/desc). */
+  /**
+   * Prefix for SVG ids (arrow markers). Give each SVG inlined in one HTML page
+   * its own prefix. Default: a hash of the source and options.
+   */
   idPrefix?: string
   /** Optional swimlane chrome colors. */
   swimlane?: import("./theme.ts").SwimlaneTheme

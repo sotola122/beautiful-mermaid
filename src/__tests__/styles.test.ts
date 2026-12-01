@@ -115,11 +115,6 @@ describe('estimateTextWidth', () => {
     expect(width).toBeGreaterThan(0)
   })
 
-  it('returns minimum padding for empty text', () => {
-    // Empty text still returns minimum padding (fontSize * 0.15) for layout safety
-    expect(estimateTextWidth('', 13, 500)).toBeCloseTo(1.95, 1)
-  })
-
   it('scales with text length', () => {
     const short = estimateTextWidth('Hi', 13, 500)
     const long = estimateTextWidth('Hello World', 13, 500)

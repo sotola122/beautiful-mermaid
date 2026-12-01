@@ -75,12 +75,12 @@ describe('linkStyle – SVG integration', () => {
   })
 
   it('arrowhead color matches custom stroke color', () => {
-    const svg = renderMermaidSVG('graph TD\n  A --> B\n  linkStyle 0 stroke:#ff0000')
+    const svg = renderMermaidSVG('graph TD\n  A --> B\n  linkStyle 0 stroke:#ff0000', { idPrefix: 'fig-' })
     // Should have a color-specific marker def (# is hex-encoded to "23")
-    expect(svg).toContain('id="arrowhead-23ff0000"')
+    expect(svg).toContain('id="fig-arrowhead-23ff0000"')
     expect(svg).toContain('fill="#ff0000"')
     // Edge should reference the colored marker
-    expect(svg).toContain('marker-end="url(#arrowhead-23ff0000)"')
+    expect(svg).toContain('marker-end="url(#fig-arrowhead-23ff0000)"')
   })
 
   it('escapes XSS injection in stroke value', () => {

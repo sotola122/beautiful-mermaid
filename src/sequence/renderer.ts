@@ -3,6 +3,8 @@ import type { DiagramColors } from '../theme.ts'
 import { svgOpenTag, buildStyleBlock } from '../theme.ts'
 import { FONT_SIZES, FONT_WEIGHTS, STROKE_WIDTHS, ARROW_HEAD, estimateTextWidth, TEXT_BASELINE_SHIFT } from '../styles.ts'
 import { renderMultilineText, escapeXml as escapeXmlUtil } from '../multiline-utils.ts'
+import { svgId } from '../shared/svg-ids.ts'
+import { LINE_HEIGHT_RATIO } from '../text-metrics.ts'
 
 // ============================================================================
 // Sequence diagram SVG renderer
@@ -29,9 +31,11 @@ export function renderSequenceSvg(
   diagram: PositionedSequenceDiagram,
   colors: DiagramColors,
   font: string = 'Inter',
-  transparent: boolean = false
+  transparent: boolean = false,
+  idPrefix: string = ''
 ): string {
   const parts: string[] = []
+  const arrowId = svgId(idPrefix, 'seq-arrow')
 
   // SVG root with CSS variables + style block + defs
   parts.push(svgOpenTag(diagram.width, diagram.height, colors, transparent))
@@ -39,7 +43,7 @@ export function renderSequenceSvg(
   parts.push('<defs>')
 
   // Arrow marker definitions
-  parts.push(arrowMarkerDefs())
+  parts.push(arrowMarkerDefs(arrowId))
   parts.push('</defs>')
 
   // 1. Block backgrounds (loop/alt/opt rectangles)
@@ -59,7 +63,7 @@ export function renderSequenceSvg(
 
   // 4. Messages (horizontal arrows with labels)
   for (const message of diagram.messages) {
-    parts.push(renderMessage(message))
+    parts.push(renderMessage(message, arrowId))
   }
 
   // 5. Notes
@@ -80,15 +84,15 @@ export function renderSequenceSvg(
 // Arrow marker definitions
 // ============================================================================
 
-function arrowMarkerDefs(): string {
+function arrowMarkerDefs(arrowId: string): string {
   const w = ARROW_HEAD.width
   const h = ARROW_HEAD.height
   return (
-    `  <marker id="seq-arrow" markerWidth="${w}" markerHeight="${h}" refX="${w}" refY="${h / 2}" orient="auto-start-reverse">` +
+    `  <marker id="${arrowId}" markerWidth="${w}" markerHeight="${h}" refX="${w}" refY="${h / 2}" orient="auto-start-reverse">` +
     `\n    <polygon points="0 0, ${w} ${h / 2}, 0 ${h}" fill="var(--_arrow)" />` +
     `\n  </marker>` +
     // Open arrow head (just lines, no fill)
-    `\n  <marker id="seq-arrow-open" markerWidth="${w}" markerHeight="${h}" refX="${w}" refY="${h / 2}" orient="auto-start-reverse">` +
+    `\n  <marker id="${arrowId}-open" markerWidth="${w}" markerHeight="${h}" refX="${w}" refY="${h / 2}" orient="auto-start-reverse">` +
     `\n    <polyline points="0 0, ${w} ${h / 2}, 0 ${h}" fill="none" stroke="var(--_arrow)" stroke-width="1" />` +
     `\n  </marker>`
   )
@@ -182,10 +186,10 @@ function renderActivation(activation: Activation): string {
  * Render a message arrow with label.
  * Wrapped in <g class="message"> with semantic data attributes.
  */
-function renderMessage(msg: PositionedMessage): string {
+function renderMessage(msg: PositionedMessage, arrowId: string): string {
   const parts: string[] = []
   const dashArray = msg.lineStyle === 'dashed' ? ' stroke-dasharray="6 4"' : ''
-  const markerId = msg.arrowHead === 'filled' ? 'seq-arrow' : 'seq-arrow-open'
+  const markerId = msg.arrowHead === 'filled' ? arrowId : `${arrowId}-open`
 
   // Semantic wrapper with message metadata
   parts.push(
@@ -218,7 +222,8 @@ function renderMessage(msg: PositionedMessage): string {
     // Label above the arrow, centered (supports multi-line)
     const midX = (msg.x1 + msg.x2) / 2
     parts.push(
-      '  ' + renderMultilineText(msg.label, midX, msg.y - 10, FONT_SIZES.edgeLabel,
+      // Multi-line labels grow upwards so the last line keeps its gap to the arrow.
+      '  ' + renderMultilineText(msg.label, midX, msg.y - 10 - ((msg.label.split('\n').length - 1) * FONT_SIZES.edgeLabel * LINE_HEIGHT_RATIO) / 2, FONT_SIZES.edgeLabel,
         `font-size="${FONT_SIZES.edgeLabel}" text-anchor="middle" font-weight="${FONT_WEIGHTS.edgeLabel}" fill="var(--_text-muted)"`)
     )
   }

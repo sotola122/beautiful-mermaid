@@ -19,7 +19,6 @@
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "noPropertyAccessFromIndexSignature": false,
-    "baseUrl": ".",
     "paths": {
       "beautiful-mermaid": ["./src/index.ts"],
       "beautiful-mermaid/*": ["./src/*"]

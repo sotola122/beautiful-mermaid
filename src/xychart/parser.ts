@@ -46,7 +46,7 @@ export function parseXYChart(lines: string[]): XYChart {
     const xCatMatch = line.match(/^x-axis\s+(?:"([^"]*)"\s*)?\[([^\]]+)\]/)
     if (xCatMatch) {
       if (xCatMatch[1]) xAxis.title = xCatMatch[1]
-      xAxis.categories = xCatMatch[2]!.split(',').map(s => s.trim())
+      xAxis.categories = parseCategories(xCatMatch[2]!)
       continue
     }
 
@@ -108,6 +108,13 @@ export function parseXYChart(lines: string[]): XYChart {
   }
 
   return { title, horizontal, xAxis, yAxis, series }
+}
+
+/** Split `a, "b, c", d` into categories; quotes allow commas and are not part of the label. */
+function parseCategories(str: string): string[] {
+  return [...str.matchAll(/\s*(?:"([^"]*)"|([^,]*?))\s*(?:,|$)/g)]
+    .filter(m => m.index! < str.length)
+    .map(m => m[1] ?? m[2]!)
 }
 
 function parseNumericArray(str: string): number[] {

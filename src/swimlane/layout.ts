@@ -1,8 +1,7 @@
 import type { ElkExtendedEdge, ElkNode } from "elkjs";
-import { DiagramRenderError } from "../errors.ts";
 import { elkLayoutSync } from "../elk-instance.ts";
 import { FONT_SIZES, FONT_WEIGHTS, NODE_PADDING } from "../styles.ts";
-import { measureMultilineText } from "../text-metrics.ts";
+import { measureMultilineText, withFontMetrics } from "../text-metrics.ts";
 import type { RenderOptions } from "../types.ts";
 import type {
   Box,
@@ -16,7 +15,9 @@ import type {
   SwimlaneNode,
   SwimlaneSide,
 } from "./types.ts";
-import { flowSides, projectPort, routeEdges, SWL_E_ROUTING } from "./routing.ts";
+import { collapse, round, roundPoint } from "./geometry.ts";
+import { flowSides, projectPort } from "./ports.ts";
+import { routeEdges, routingError } from "./routing.ts";
 import { edgeLabelBounds } from "./renderer.ts";
 
 export const SWL_LAYOUT = {
@@ -68,14 +69,6 @@ interface SideAssignment {
   selfLoop: boolean;
 }
 
-function round(value: number): number {
-  return Math.round(value * 100) / 100;
-}
-
-function roundPoint(point: { x: number; y: number }): { x: number; y: number } {
-  return { x: round(point.x), y: round(point.y) };
-}
-
 function measureNode(node: SwimlaneNode): { width: number; height: number } {
   const metrics = measureMultilineText(
     node.label || node.id,
@@ -112,30 +105,6 @@ function elkDirection(direction: SwimlaneDirection): "RIGHT" | "LEFT" | "DOWN" |
 
 function isColumnLanes(direction: SwimlaneDirection): boolean {
   return direction === "LR" || direction === "RL";
-}
-
-function collapse(points: readonly { x: number; y: number }[]): { x: number; y: number }[] {
-  if (points.length < 3) return points.map((point) => ({ ...point }));
-  const out: { x: number; y: number }[] = [{ ...points[0]! }];
-  for (let i = 1; i < points.length - 1; i += 1) {
-    const prev = out[out.length - 1]!;
-    const cur = points[i]!;
-    const next = points[i + 1]!;
-    const colinearX =
-      Math.abs(prev.x - cur.x) < 0.05 && Math.abs(cur.x - next.x) < 0.05;
-    const colinearY =
-      Math.abs(prev.y - cur.y) < 0.05 && Math.abs(cur.y - next.y) < 0.05;
-    const between =
-      (colinearX &&
-        cur.y >= Math.min(prev.y, next.y) - 0.05 &&
-        cur.y <= Math.max(prev.y, next.y) + 0.05) ||
-      (colinearY &&
-        cur.x >= Math.min(prev.x, next.x) - 0.05 &&
-        cur.x <= Math.max(prev.x, next.x) + 0.05);
-    if (!between) out.push({ ...cur });
-  }
-  out.push({ ...points[points.length - 1]! });
-  return out;
 }
 
 function equalizeLanes(
@@ -207,12 +176,6 @@ function isBackEdge(
     default:
       return target.box.x + target.box.width < source.box.x;
   }
-}
-
-function routingError(message: string): DiagramRenderError {
-  return new DiagramRenderError(message, [
-    { code: SWL_E_ROUTING, severity: "error", message },
-  ]);
 }
 
 /**
@@ -298,6 +261,26 @@ interface HarvestedLayout {
   boxes: Map<string, Box>;
   ports: Map<string, { x: number; y: number }>;
   sections: Map<string, { x: number; y: number }[]>;
+}
+
+function runElk(graph: ElkNode): ElkNode {
+  try {
+    return elkLayoutSync(graph);
+  } catch (error) {
+    throw routingError(error instanceof Error ? error.message : "ELK swimlane layout failed");
+  }
+}
+
+/** One ELK run: its harvested geometry and the unrounded root size. */
+interface ElkPass extends HarvestedLayout {
+  readonly width: number;
+  readonly height: number;
+}
+
+function harvestLayout(result: ElkNode): ElkPass {
+  const out: HarvestedLayout = { boxes: new Map(), ports: new Map(), sections: new Map() };
+  harvest(result, 0, 0, out);
+  return { ...out, width: result.width ?? 0, height: result.height ?? 0 };
 }
 
 /**
@@ -537,10 +520,21 @@ function shiftBox(box: Box, dx: number, dy: number): Box {
   return { x: round(box.x + dx), y: round(box.y + dy), width: box.width, height: box.height };
 }
 
+/**
+ * Lay out a parsed swimlane diagram. Text is measured for `options.font`
+ * when given, otherwise for the enclosing render scope (Inter by default).
+ */
 export function layoutSwimlane(
   diagram: SwimlaneDiagram,
   options: RenderOptions = {},
 ): SwimlaneLayout {
+  const font = options.font;
+  return font === undefined
+    ? layoutInFontScope(diagram, options)
+    : withFontMetrics(font, () => layoutInFontScope(diagram, options));
+}
+
+function layoutInFontScope(diagram: SwimlaneDiagram, options: RenderOptions): SwimlaneLayout {
   if (diagram.lanes.length === 0) {
     return {
       width: 0,
@@ -553,15 +547,10 @@ export function layoutSwimlane(
     };
   }
 
-  const firstPass = (() => {
-    try {
-      return elkLayoutSync(buildElkGraph(diagram, options));
-    } catch (error) {
-      throw routingError(error instanceof Error ? error.message : "ELK swimlane layout failed");
-    }
-  })();
-  const firstHarvest: HarvestedLayout = { boxes: new Map(), ports: new Map(), sections: new Map() };
-  harvest(firstPass, 0, 0, firstHarvest);
+  // Pass 1 lays out with every port on the flow faces; its node positions
+  // decide which edges run backwards and need other faces (`planEdgeSides`).
+  const firstPass = runElk(buildElkGraph(diagram, options));
+  const firstHarvest = harvestLayout(firstPass);
   const firstNodes: PositionedNode[] = diagram.nodes.map((node) => {
     const box = firstHarvest.boxes.get(node.id);
     if (!box) throw routingError(`Missing ELK box for ${node.id}`);
@@ -569,15 +558,8 @@ export function layoutSwimlane(
   });
   const assignments = planEdgeSides(diagram, firstNodes, diagram.direction);
 
-  let result: ElkNode;
-  try {
-    result = elkLayoutSync(buildElkGraph(diagram, options, assignments));
-  } catch (error) {
-    throw routingError(error instanceof Error ? error.message : "ELK swimlane layout failed");
-  }
-
-  const harvested: HarvestedLayout = { boxes: new Map(), ports: new Map(), sections: new Map() };
-  harvest(result, 0, 0, harvested);
+  // Pass 2 lays out again with the planned port faces.
+  const harvested = harvestLayout(runElk(buildElkGraph(diagram, options, assignments)));
 
   const nodes: PositionedNode[] = diagram.nodes.map((node) => {
     const box = harvested.boxes.get(node.id);
@@ -598,8 +580,8 @@ export function layoutSwimlane(
   const lanes = abutLanes(equalizeLanes(rawLanes, diagram.direction), diagram.direction);
 
   const draft: SwimlaneLayout = {
-    width: result.width ?? 0,
-    height: result.height ?? 0,
+    width: harvested.width,
+    height: harvested.height,
     direction: diagram.direction,
     lanes,
     nodes,

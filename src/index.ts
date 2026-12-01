@@ -53,6 +53,8 @@ import { detectRegistered, registerDiagram } from './diagram-registry.ts'
 import { swimlaneDiagramModule } from './swimlane/module.ts'
 import { DiagramRenderError } from './errors.ts'
 import { assertFiniteGeometry } from './geometry-guard.ts'
+import { withFontMetrics } from './text-metrics.ts'
+import { defaultIdPrefix } from './shared/svg-ids.ts'
 
 registerDiagram(swimlaneDiagramModule)
 
@@ -65,13 +67,7 @@ export { detectExtendedKind, isWireglyphSource, firstKeywordLine } from './detec
  * Detect the diagram type from the mermaid source text.
  * Returns the type keyword used for routing to the correct pipeline.
  */
-function detectDiagramType(
-  text: string,
-): 'flowchart' | 'sequence' | 'class' | 'er' | 'xychart' | 'swimlane' {
-  if (detectRegistered(text)?.id === 'swimlane' || detectExtendedKind(text) === 'swimlane') {
-    return 'swimlane'
-  }
-
+function detectDiagramType(text: string): 'flowchart' | 'sequence' | 'class' | 'er' | 'xychart' {
   const firstLine = text.trim().split(/[\n;]/)[0]?.trim().toLowerCase() ?? ''
 
   if (/^xychart(-beta)?\b/.test(firstLine)) return 'xychart'
@@ -133,6 +129,10 @@ export function renderMermaidSVG(
   text: string,
   options: RenderOptions = {}
 ): string {
+  return withFontMetrics(options.font ?? 'Inter', () => renderInFontScope(text, options))
+}
+
+function renderInFontScope(text: string, options: RenderOptions): string {
   // Decode XML entities that may leak from markdown parsers (e.g. rehype-raw).
   // Without this, escapeXml() double-encodes them: &lt; → &amp;lt; → literal "&lt;" in SVG.
   text = decodeXML(text)
@@ -154,9 +154,10 @@ export function renderMermaidSVG(
   const colors = buildColors(options)
   const font = options.font ?? 'Inter'
   const transparent = options.transparent ?? false
+  const idPrefix = options.idPrefix ?? defaultIdPrefix(text, options)
   const registered = detectRegistered(text)
   if (registered) {
-    return registered.render(text, colors, font, transparent, options)
+    return registered.render(text, colors, font, transparent, { ...options, idPrefix })
   }
   const diagramType = detectDiagramType(text)
 
@@ -167,13 +168,13 @@ export function renderMermaidSVG(
       const diagram = parseSequenceDiagram(lines)
       const positioned = layoutSequenceDiagram(diagram, options)
       assertFiniteGeometry(positioned, 'sequence')
-      return renderSequenceSvg(positioned, colors, font, transparent)
+      return renderSequenceSvg(positioned, colors, font, transparent, idPrefix)
     }
     case 'class': {
       const diagram = parseClassDiagram(lines)
       const positioned = layoutClassDiagramSync(diagram, options)
       assertFiniteGeometry(positioned, 'class')
-      return renderClassSvg(positioned, colors, font, transparent)
+      return renderClassSvg(positioned, colors, font, transparent, idPrefix)
     }
     case 'er': {
       const diagram = parseErDiagram(lines)
@@ -192,7 +193,7 @@ export function renderMermaidSVG(
       const graph = parseMermaid(text)
       const positioned = layoutGraphSync(graph, options)
       assertFiniteGeometry(positioned, 'flowchart')
-      return renderSvg(positioned, colors, font, transparent)
+      return renderSvg(positioned, colors, font, transparent, idPrefix)
     }
   }
 }

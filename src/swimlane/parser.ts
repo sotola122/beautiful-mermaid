@@ -175,7 +175,7 @@ function parseEdge(
     rest = op.rest;
     const nextOp = rest.search(/\s*(-->\|[^|]+\||->\|[^|]+\||-->|---|-\.->|==>|->)/);
     const nodeRaw = (nextOp === -1 ? rest : rest.slice(0, nextOp)).trim();
-    const next = parseNodeShape(nodeRaw) ?? parseQuotedNode(nodeRaw) ?? parseNodeShape(nodeRaw.replace(/\|.*$/, "").trim());
+    const next = parseNodeShape(nodeRaw) ?? parseQuotedNode(nodeRaw);
     if (!next?.id) return null;
     nodes.push(next);
     edges.push({

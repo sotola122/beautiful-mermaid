@@ -45,7 +45,8 @@ validate -> process
   Default direction is **LR**.
 - `lane id "Label"` or `lane Name`.
 - Nodes: bare ids, `id "Label"`, or Mermaid shape forms (`A[Label]`, `A([Label])`, …).
-- Edges: `->` or `-->`, optional `|label|`.
+- Edges: `->` or `-->`; a label goes right after the arrow (`A -->|label| B`).
+  A label after the target (`A --> B |label|`) is a `SWL_E_SYNTAX` error.
 - `subgraph id [Label] … end` remains supported for existing `swimlane-beta` samples.
 
 ## Theme

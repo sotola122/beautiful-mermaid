@@ -116,7 +116,7 @@ function layoutVertical(chart: XYChart): PositionedXYChart {
   const colorMap = chart.series.map((_, i) => i)
 
   // Bars
-  const bars = layoutBars(chart, xScale, yScale, bandWidth, yRange.min, catLabels, colorMap)
+  const bars = layoutBars(chart, xScale, yScale, bandWidth, yRange, catLabels, colorMap)
 
   // Lines
   const lines = layoutLines(chart, xScale, yScale, catLabels, colorMap)
@@ -236,8 +236,8 @@ function layoutHorizontal(chart: XYChart): PositionedXYChart {
         const cy = catScale(i)
         const groupTop = cy - groupH / 2
         const by = groupTop + bIdx * (singleBarH + XY.barGroupGap)
-        const valX = valueScale(Math.max(s.data[i]!, yRange.min))
-        const baseX = valueScale(Math.max(0, yRange.min))
+        const valX = valueScale(clampToRange(s.data[i]!, yRange))
+        const baseX = valueScale(clampToRange(0, yRange))
         bars.push({
           x: Math.min(baseX, valX),
           y: by,
@@ -325,9 +325,17 @@ function buildXTicks(chart: XYChart, xScale: (i: number) => number, axisY: numbe
   }))
 }
 
+/**
+ * Bars grow from zero, or from the nearer axis end when zero is outside the
+ * value range (e.g. dBm on -100 → -30), and never leave the plot area.
+ */
+function clampToRange(value: number, range: { min: number; max: number }): number {
+  return Math.min(Math.max(value, range.min), range.max)
+}
+
 function layoutBars(
   chart: XYChart, xScale: (i: number) => number, yScale: (v: number) => number,
-  bandWidth: number, yMin: number, catLabels: string[], colorMap: number[],
+  bandWidth: number, yRange: { min: number; max: number }, catLabels: string[], colorMap: number[],
 ): PositionedBar[] {
   const barSeries = chart.series.filter(s => s.type === 'bar')
   const barCount = barSeries.length
@@ -349,8 +357,8 @@ function layoutBars(
       const cx = xScale(i)
       const groupLeft = cx - groupW / 2
       const bx = groupLeft + bIdx * (singleBarW + XY.barGroupGap)
-      const valY = yScale(s.data[i]!)
-      const baseY = yScale(Math.max(0, yMin))
+      const valY = yScale(clampToRange(s.data[i]!, yRange))
+      const baseY = yScale(clampToRange(0, yRange))
       bars.push({
         x: bx,
         y: Math.min(valY, baseY),

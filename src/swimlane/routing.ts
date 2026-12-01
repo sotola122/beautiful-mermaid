@@ -1,6 +1,4 @@
 import { DiagramRenderError } from "../errors.ts";
-import { FONT_SIZES } from "../styles.ts";
-import { measureMultilineText } from "../text-metrics.ts";
 import type {
   Box,
   PositionedNode,
@@ -10,13 +8,27 @@ import type {
   SwimlaneRoutePlan,
   SwimlaneSide,
 } from "./types.ts";
+import {
+  CLEAR,
+  ENDPOINT_PAD,
+  collapse,
+  containsPoint,
+  inflate,
+  overlaps,
+  pathHits,
+  round,
+  roundPoint,
+  segmentHits,
+  uniqueSorted,
+  type Point,
+} from "./geometry.ts";
+import { chainSides, outerStub, sidePort, sidePortOffsets, stubDistance } from "./ports.ts";
+import { placeLabel, segmentBoxes } from "./labels.ts";
 
 export const SWL_E_ROUTING = "SWL_E_ROUTING";
 
-const CLEAR = 8;
 const LOOP = 18;
 const BEND_COST = 80;
-const ENDPOINT_PAD = 3;
 
 /** Lateral distance at which two parallel edge segments count as one track. */
 const TRACK_LATERAL = 1.6;
@@ -25,75 +37,7 @@ const MAX_TRACK_OVERLAP = 4;
 /** Relative cost of running along an already accepted track in the A* search. */
 const TRACK_WEIGHT = 14;
 
-export type Point = { x: number; y: number };
 type Side = SwimlaneSide;
-
-function round(value: number): number {
-  return Math.round(value * 100) / 100;
-}
-
-function roundPoint(point: Point): Point {
-  return { x: round(point.x), y: round(point.y) };
-}
-
-function inflate(box: Box, pad = CLEAR): Box {
-  return {
-    x: box.x - pad,
-    y: box.y - pad,
-    width: box.width + pad * 2,
-    height: box.height + pad * 2,
-  };
-}
-
-function overlaps(a: Box, b: Box): boolean {
-  return (
-    a.x < b.x + b.width &&
-    a.x + a.width > b.x &&
-    a.y < b.y + b.height &&
-    a.y + a.height > b.y
-  );
-}
-
-function overlapArea(a: Box, b: Box): number {
-  const width = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
-  const height = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
-  if (width <= 0 || height <= 0) return 0;
-  return width * height;
-}
-
-function containsPoint(box: Box, point: Point, pad = 0.5): boolean {
-  return (
-    point.x > box.x + pad &&
-    point.x < box.x + box.width - pad &&
-    point.y > box.y + pad &&
-    point.y < box.y + box.height - pad
-  );
-}
-
-function segmentBox(p: Point, q: Point): Box {
-  return {
-    x: Math.min(p.x, q.x) - 0.75,
-    y: Math.min(p.y, q.y) - 0.75,
-    width: Math.abs(q.x - p.x) + 1.5,
-    height: Math.abs(q.y - p.y) + 1.5,
-  };
-}
-
-export function segmentHits(obstacles: readonly Box[], p: Point, q: Point): boolean {
-  const seg = segmentBox(p, q);
-  return obstacles.some((box) => overlaps(box, seg));
-}
-
-function pathHits(obstacles: readonly Box[], points: readonly Point[]): boolean {
-  for (let i = 0; i < points.length - 1; i += 1) {
-    if (segmentHits(obstacles, points[i]!, points[i + 1]!)) return true;
-  }
-  return false;
-}
-
-function uniqueSorted(values: number[]): number[] {
-  return [...new Set(values.map(round))].sort((a, b) => a - b);
-}
 
 /**
  * Collinear edge segments already used by accepted routes.
@@ -158,287 +102,6 @@ export class TrackIndex {
     }
     return total;
   }
-}
-
-function clamp(value: number, min: number, max: number): number {
-  if (max <= min) return (min + max) / 2;
-  return Math.max(min, Math.min(max, value));
-}
-
-export function flowSides(direction: SwimlaneLayout["direction"]): { from: Side; to: Side } {
-  switch (direction) {
-    case "RL":
-      return { from: "W", to: "E" };
-    case "BT":
-      return { from: "N", to: "S" };
-    case "TB":
-      return { from: "S", to: "N" };
-    default:
-      return { from: "E", to: "W" };
-  }
-}
-
-function facingSides(from: Box, to: Box): { from: Side; to: Side } {
-  const dx = to.x + to.width / 2 - (from.x + from.width / 2);
-  const dy = to.y + to.height / 2 - (from.y + from.height / 2);
-  if (Math.abs(dx) >= Math.abs(dy)) {
-    return dx >= 0 ? { from: "E", to: "W" } : { from: "W", to: "E" };
-  }
-  return dy >= 0 ? { from: "S", to: "N" } : { from: "N", to: "S" };
-}
-
-function chainSides(
-  direction: SwimlaneLayout["direction"],
-  source: PositionedNode,
-  target: PositionedNode,
-  feedback: boolean,
-): { from: Side; to: Side } {
-  const flow = flowSides(direction);
-  if (feedback) return { from: flow.to, to: flow.from };
-  if (source.laneId === target.laneId) return flow;
-  return facingSides(source.box, target.box);
-}
-
-function sideSpan(box: Box, side: Side): number {
-  return side === "E" || side === "W" ? box.height : box.width;
-}
-
-/**
- * Port on a node face. `shift` moves the port along the face so several edges
- * sharing a side stay visually distinct. Diamond and circle shapes apply the
- * same shift along their real outline instead of collapsing onto a vertex.
- */
-export function sidePort(box: Box, side: Side, shape: string, shift = 0): Point {
-  const cx = box.x + box.width / 2;
-  const cy = box.y + box.height / 2;
-  const inset = Math.min(6, box.width / 4, box.height / 4);
-
-  if (shape === "diamond") {
-    const hw = box.width / 2;
-    const hh = box.height / 2;
-    const along = (span: number): number => clamp(0.5 + shift / Math.max(1, span), 0.05, 0.95);
-    switch (side) {
-      case "E": {
-        const t = along(box.height);
-        return { x: cx + hw * (1 - 2 * Math.abs(t - 0.5)), y: box.y + box.height * t };
-      }
-      case "W": {
-        const t = along(box.height);
-        return { x: cx - hw * (1 - 2 * Math.abs(t - 0.5)), y: box.y + box.height * t };
-      }
-      case "S": {
-        const t = along(box.width);
-        return { x: box.x + box.width * t, y: cy + hh * (1 - 2 * Math.abs(t - 0.5)) };
-      }
-      case "N": {
-        const t = along(box.width);
-        return { x: box.x + box.width * t, y: cy - hh * (1 - 2 * Math.abs(t - 0.5)) };
-      }
-    }
-  }
-
-  if (shape === "circle") {
-    const rx = box.width / 2;
-    const ry = box.height / 2;
-    switch (side) {
-      case "E": {
-        const dy = clamp(shift, -ry * 0.85, ry * 0.85);
-        return { x: cx + rx * Math.sqrt(Math.max(0, 1 - (dy / ry) ** 2)), y: cy + dy };
-      }
-      case "W": {
-        const dy = clamp(shift, -ry * 0.85, ry * 0.85);
-        return { x: cx - rx * Math.sqrt(Math.max(0, 1 - (dy / ry) ** 2)), y: cy + dy };
-      }
-      case "S": {
-        const dx = clamp(shift, -rx * 0.85, rx * 0.85);
-        return { x: cx + dx, y: cy + ry * Math.sqrt(Math.max(0, 1 - (dx / rx) ** 2)) };
-      }
-      case "N": {
-        const dx = clamp(shift, -rx * 0.85, rx * 0.85);
-        return { x: cx + dx, y: cy - ry * Math.sqrt(Math.max(0, 1 - (dx / rx) ** 2)) };
-      }
-    }
-  }
-
-  if (shape === "stadium") {
-    const r = box.height / 2;
-    if (side === "E" || side === "W") {
-      const y = clamp(cy + shift, box.y + 2, box.y + box.height - 2);
-      const dy = y - cy;
-      const dx = Math.sqrt(Math.max(0, r * r - dy * dy));
-      return side === "W"
-        ? { x: box.x + r - dx, y }
-        : { x: box.x + box.width - r + dx, y };
-    }
-    const x = clamp(cx + shift, box.x + r, box.x + box.width - r);
-    return { x, y: side === "N" ? box.y : box.y + box.height };
-  }
-
-  if (side === "E" || side === "W") {
-    const y = clamp(cy + shift, box.y + inset, box.y + box.height - inset);
-    return { x: side === "W" ? box.x : box.x + box.width, y };
-  }
-  const x = clamp(cx + shift, box.x + inset, box.x + box.width - inset);
-  return { x, y: side === "N" ? box.y : box.y + box.height };
-}
-
-/** Evenly spread port offsets for `count` attachments on one node face. */
-export function sidePortOffsets(count: number, box: Box, side: Side): number[] {
-  if (count <= 0) return [];
-  const span = sideSpan(box, side);
-  const inset = Math.min(6, span / 4);
-  const usable = Math.max(0, span - inset * 2);
-  const step = count > 1 ? usable / count : 0;
-  return Array.from({ length: count }, (_, index) => (index - (count - 1) / 2) * step);
-}
-
-/**
- * Project a port that ELK placed on a node's bounding box onto the real shape
- * outline, keeping the approach axis so orthogonality is preserved.
- */
-export function projectPort(box: Box, side: Side, shape: string, point: Point): Point {
-  const cx = box.x + box.width / 2;
-  const cy = box.y + box.height / 2;
-  switch (shape) {
-    case "diamond": {
-      const hw = box.width / 2;
-      const hh = box.height / 2;
-      if (side === "E" || side === "W") {
-        const t = clamp(0.5 + (point.y - cy) / box.height, 0.05, 0.95);
-        const reach = hw * (1 - 2 * Math.abs(t - 0.5));
-        return { x: side === "E" ? cx + reach : cx - reach, y: box.y + box.height * t };
-      }
-      const t = clamp(0.5 + (point.x - cx) / box.width, 0.05, 0.95);
-      const reach = hh * (1 - 2 * Math.abs(t - 0.5));
-      return { x: box.x + box.width * t, y: side === "S" ? cy + reach : cy - reach };
-    }
-    case "circle": {
-      const rx = box.width / 2;
-      const ry = box.height / 2;
-      if (side === "E" || side === "W") {
-        const dy = clamp(point.y - cy, -ry * 0.98, ry * 0.98);
-        const reach = rx * Math.sqrt(Math.max(0, 1 - (dy / ry) ** 2));
-        return { x: side === "E" ? cx + reach : cx - reach, y: cy + dy };
-      }
-      const dx = clamp(point.x - cx, -rx * 0.98, rx * 0.98);
-      const reach = ry * Math.sqrt(Math.max(0, 1 - (dx / rx) ** 2));
-      return { x: cx + dx, y: side === "S" ? cy + reach : cy - reach };
-    }
-    case "stadium":
-    case "rounded": {
-      const radius = shape === "stadium" ? box.height / 2 : 6;
-      const straight =
-        side === "E" || side === "W"
-          ? Math.max(0, box.height / 2 - radius)
-          : Math.max(0, box.width / 2 - radius);
-      if (side === "E" || side === "W") {
-        const dy = clamp(point.y - cy, -box.height / 2, box.height / 2);
-        const beyond = Math.max(0, Math.abs(dy) - straight);
-        const dx = Math.sqrt(Math.max(0, radius * radius - beyond * beyond));
-        return {
-          x: side === "E" ? box.x + box.width - radius + dx : box.x + radius - dx,
-          y: cy + dy,
-        };
-      }
-      const dx = clamp(point.x - cx, -box.width / 2, box.width / 2);
-      const beyond = Math.max(0, Math.abs(dx) - straight);
-      const dyArc = Math.sqrt(Math.max(0, radius * radius - beyond * beyond));
-      return {
-        x: cx + dx,
-        y: side === "S" ? box.y + box.height - radius + dyArc : box.y + radius - dyArc,
-      };
-    }
-    default: {
-      if (side === "E" || side === "W") {
-        const y = clamp(point.y, box.y + 0.5, box.y + box.height - 0.5);
-        return { x: side === "E" ? box.x + box.width : box.x, y };
-      }
-      const x = clamp(point.x, box.x + 0.5, box.x + box.width - 0.5);
-      return { x, y: side === "S" ? box.y + box.height : box.y };
-    }
-  }
-}
-
-function outerStub(portPoint: Point, side: Side, dist = CLEAR): Point {
-  switch (side) {
-    case "E":
-      return { x: portPoint.x + dist, y: portPoint.y };
-    case "W":
-      return { x: portPoint.x - dist, y: portPoint.y };
-    case "S":
-      return { x: portPoint.x, y: portPoint.y + dist };
-    case "N":
-      return { x: portPoint.x, y: portPoint.y - dist };
-  }
-}
-
-/**
- * Distance the search stub must travel to clear the node's own padded bounding
- * box. Diamond, circle and stadium ports sit inside their bounding box, so a
- * fixed 8px stub would start the A* search inside the node itself.
- */
-function stubDistance(point: Point, side: Side, box: Box): number {
-  switch (side) {
-    case "E":
-      return Math.max(CLEAR, box.x + box.width + ENDPOINT_PAD + CLEAR - point.x);
-    case "W":
-      return Math.max(CLEAR, point.x - (box.x - ENDPOINT_PAD - CLEAR));
-    case "S":
-      return Math.max(CLEAR, box.y + box.height + ENDPOINT_PAD + CLEAR - point.y);
-    case "N":
-      return Math.max(CLEAR, point.y - (box.y - ENDPOINT_PAD - CLEAR));
-  }
-}
-
-function collapse(points: readonly Point[]): Point[] {
-  if (points.length < 3) return points.map((point) => ({ ...point }));
-  const out: Point[] = [{ ...points[0]! }];
-  for (let i = 1; i < points.length - 1; i += 1) {
-    const prev = out[out.length - 1]!;
-    const cur = points[i]!;
-    const next = points[i + 1]!;
-    const colinearX =
-      Math.abs(prev.x - cur.x) < 0.05 && Math.abs(cur.x - next.x) < 0.05;
-    const colinearY =
-      Math.abs(prev.y - cur.y) < 0.05 && Math.abs(cur.y - next.y) < 0.05;
-    const between =
-      (colinearX &&
-        cur.y >= Math.min(prev.y, next.y) - 0.05 &&
-        cur.y <= Math.max(prev.y, next.y) + 0.05) ||
-      (colinearY &&
-        cur.x >= Math.min(prev.x, next.x) - 0.05 &&
-        cur.x <= Math.max(prev.x, next.x) + 0.05);
-    if (!between) out.push({ ...cur });
-  }
-  out.push({ ...points[points.length - 1]! });
-  // Remove spikes: a point that doubles back over the segment it came from is
-  // never needed and would draw a visible hook at the arrowhead.
-  let changed = true;
-  while (changed && out.length > 2) {
-    changed = false;
-    for (let i = 1; i < out.length - 1; i += 1) {
-      const prev = out[i - 1]!;
-      const cur = out[i]!;
-      const next = out[i + 1]!;
-      const colinearX =
-        Math.abs(prev.x - cur.x) < 0.05 && Math.abs(cur.x - next.x) < 0.05;
-      const colinearY =
-        Math.abs(prev.y - cur.y) < 0.05 && Math.abs(cur.y - next.y) < 0.05;
-      const between =
-        (colinearX &&
-          cur.y >= Math.min(prev.y, next.y) - 0.05 &&
-          cur.y <= Math.max(prev.y, next.y) + 0.05) ||
-        (colinearY &&
-          cur.x >= Math.min(prev.x, next.x) - 0.05 &&
-          cur.x <= Math.max(prev.x, next.x) + 0.05);
-      if ((colinearX || colinearY) && !between) {
-        out.splice(i, 1);
-        changed = true;
-        break;
-      }
-    }
-  }
-  return out;
 }
 
 function keyOf(x: number, y: number): string {
@@ -847,66 +510,7 @@ function hullFallback(
   return null;
 }
 
-function labelCandidates(points: readonly Point[], label: string): Box[] {
-  const metrics = measureMultilineText(label, FONT_SIZES.edgeLabel, 500);
-  const width = metrics.width + 16;
-  const height = metrics.height + 16;
-  const count = points.length - 1;
-  const order = Array.from({ length: count }, (_, index) => index).sort(
-    (a, b) => Math.abs(a - (count - 1) / 2) - Math.abs(b - (count - 1) / 2),
-  );
-  const boxes: Box[] = [];
-  for (const index of order) {
-    const a = points[index]!;
-    const b = points[index + 1]!;
-    const length = Math.hypot(b.x - a.x, b.y - a.y);
-    const horizontal = Math.abs(a.y - b.y) < 0.5;
-    for (const t of [0.5, 0.35, 0.65, 0.2, 0.8]) {
-      const cx = a.x + (b.x - a.x) * t;
-      const cy = a.y + (b.y - a.y) * t;
-      boxes.push({ x: cx - width / 2, y: cy - height - 4, width, height });
-      boxes.push({ x: cx - width / 2, y: cy + 4, width, height });
-      if (!horizontal) {
-        boxes.push({ x: cx - width - 4, y: cy - height / 2, width, height });
-        boxes.push({ x: cx + 4, y: cy - height / 2, width, height });
-      }
-      if (length < width + 8) break;
-    }
-  }
-  if (!boxes.length) {
-    const mid = points[Math.floor(points.length / 2)]!;
-    boxes.push({ x: mid.x - width / 2, y: mid.y - height - 4, width, height });
-  }
-  return boxes;
-}
-
-/**
- * Place a label next to the segment closest to the middle of the route that
- * does not overlap an obstacle. Always returns a box (the least overlapping one
- * as a last resort) so the renderer never falls back to an unconstrained spot.
- */
-function placeLabel(
-  points: readonly Point[],
-  label: string | undefined,
-  obstacles: readonly Box[],
-): Box | undefined {
-  if (!label) return undefined;
-  const candidates = labelCandidates(points, label);
-  let best = candidates[0]!;
-  let bestPenalty = Infinity;
-  for (const box of candidates) {
-    let penalty = 0;
-    for (const obstacle of obstacles) penalty += overlapArea(obstacle, box);
-    if (penalty < bestPenalty - 1e-9) {
-      best = box;
-      bestPenalty = penalty;
-      if (penalty === 0) break;
-    }
-  }
-  return best;
-}
-
-function routingError(message: string, line?: number): DiagramRenderError {
+export function routingError(message: string, line?: number): DiagramRenderError {
   return new DiagramRenderError(message, [
     { code: SWL_E_ROUTING, severity: "error", message, line },
   ]);
@@ -974,6 +578,12 @@ export function routeEdges(
 
   const tracks = new TrackIndex();
   const placedLabels: Box[] = [];
+  /** Thin boxes around accepted route segments; a label must not cover another edge. */
+  const placedSegments: Box[] = [];
+  const accept = (points: readonly Point[]): void => {
+    tracks.add(points);
+    placedSegments.push(...segmentBoxes(points));
+  };
   const routed: RoutedEdge[] = [];
   let reroutedEdges = 0;
   let overlappingEdges = 0;
@@ -994,17 +604,13 @@ export function routeEdges(
         : chainSides(layout.direction, source, target, isFeedback));
 
     const ignore = new Set([source.id, target.id]);
-    const others = [
-      ...layout.nodes.filter((node) => !ignore.has(node.id)).map((node) => inflate(node.box)),
-      ...placedLabels,
-    ];
-    const keepOut = [
-      ...others,
-      inflate(source.box, ENDPOINT_PAD),
-      inflate(target.box, ENDPOINT_PAD),
-    ];
+    const nodeObstacles = layout.nodes
+      .filter((node) => !ignore.has(node.id))
+      .map((node) => inflate(node.box));
+    const others = [...nodeObstacles, ...placedLabels];
     const labelObstacles = [
       ...others,
+      ...placedSegments,
       inflate(source.box, 2),
       inflate(target.box, 2),
     ];
@@ -1027,7 +633,7 @@ export function routeEdges(
       }
       const labelBox = placeLabel(points, edge.label, labelObstacles);
       if (labelBox) placedLabels.push(labelBox);
-      tracks.add(points);
+      accept(points);
       reroutedEdges += 1;
       if (relaxed) overlappingEdges += 1;
       routed.push({ ...edge, points: points.map(roundPoint), labelBox });
@@ -1060,7 +666,7 @@ export function routeEdges(
     if (elkPoints && routeIsClean(elkPoints, others, tracks, true)) {
       const labelBox = placeLabel(elkPoints, edge.label, labelObstacles);
       if (labelBox) placedLabels.push(labelBox);
-      tracks.add(elkPoints);
+      accept(elkPoints);
       routed.push({ ...edge, points: elkPoints.map(roundPoint), labelBox });
       continue;
     }
@@ -1069,50 +675,48 @@ export function routeEdges(
     if (isFeedback) gutter = Math.max(gutter, 28);
     const gutters = [gutter, gutter + 24, gutter + 48, gutter + 80, gutter + 140];
     const ownBounds = [inflate(source.box, 2), inflate(target.box, 2)];
-    let points: Point[] | null = null;
-    let relaxed = false;
-    for (const strict of [true, false]) {
-      for (const gutterPad of gutters) {
-        const { xs, ys } = channelAxes(layout, source, target, gutterPad);
-        xs.push(sStub.x, tStub.x);
-        ys.push(sStub.y, tStub.y);
-        const mid = findOrthogonalPath(sStub, tStub, keepOut, xs, ys, tracks);
-        if (!mid) continue;
-        const candidate = collapse([sp, ...mid, tp]);
-        if (routeIsClean(candidate, others, tracks, strict)) {
-          points = candidate;
-          relaxed = !strict;
-          break;
+    const search = (obstacles: readonly Box[]): { points: Point[]; relaxed: boolean } | null => {
+      const blocked = [...obstacles, inflate(source.box, ENDPOINT_PAD), inflate(target.box, ENDPOINT_PAD)];
+      for (const strict of [true, false]) {
+        for (const gutterPad of gutters) {
+          const { xs, ys } = channelAxes(layout, source, target, gutterPad);
+          xs.push(sStub.x, tStub.x);
+          ys.push(sStub.y, tStub.y);
+          const mid = findOrthogonalPath(sStub, tStub, blocked, xs, ys, tracks);
+          if (!mid) continue;
+          const candidate = collapse([sp, ...mid, tp]);
+          if (routeIsClean(candidate, obstacles, tracks, strict)) return { points: candidate, relaxed: !strict };
         }
+        const hull = hullFallback(
+          sp,
+          sides.from,
+          tp,
+          sides.to,
+          obstacles,
+          Math.max(gutter, 28),
+          tracks,
+          strict,
+          [...obstacles, ...ownBounds],
+        );
+        if (hull) return { points: hull, relaxed: !strict };
       }
-      if (points) break;
-      points = hullFallback(
-        sp,
-        sides.from,
-        tp,
-        sides.to,
-        others,
-        Math.max(gutter, 28),
-        tracks,
-        strict,
-        [...others, ...ownBounds],
-      );
-      if (points) {
-        relaxed = !strict;
-        break;
-      }
-    }
-    if (!points) {
+      return null;
+    };
+    // Labels placed for earlier edges are obstacles, but only soft ones: when
+    // they close every channel, route around nodes alone rather than fail.
+    const found = search(others) ?? (placedLabels.length ? search(nodeObstacles) : null);
+    if (!found) {
       throw routingError(
         `SWL_E_ROUTING: no collision-free route for ${edge.id} (${edge.source}->${edge.target})`,
         edge.span.line,
       );
     }
+    const { points, relaxed } = found;
     reroutedEdges += 1;
     if (relaxed) overlappingEdges += 1;
     const labelBox = placeLabel(points, edge.label, labelObstacles);
     if (labelBox) placedLabels.push(labelBox);
-    tracks.add(points);
+    accept(points);
     routed.push({ ...edge, points: points.map(roundPoint), labelBox });
   }
   return { edges: routed, reroutedEdges, overlappingEdges };
