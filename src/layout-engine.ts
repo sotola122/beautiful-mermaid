@@ -30,7 +30,7 @@ import type {
   RenderOptions,
 } from './types.ts'
 import { FONT_SIZES, FONT_WEIGHTS, NODE_PADDING, ARROW_HEAD } from './styles.ts'
-import { measureMultilineText } from './text-metrics.ts'
+import { measureMultilineText, NODE_LABEL_WRAP_WIDTH, wrapText } from './text-metrics.ts'
 import { elkLayoutSync } from './elk-instance.ts'
 import { clipEdgeToShape } from './shape-clipping.ts'
 
@@ -64,6 +64,11 @@ function directionToElk(dir: MermaidGraph['direction']): string {
 // Node sizing (same logic as Dagre adapter)
 // ============================================================================
 
+/** Node label as painted: long lines wrap at Mermaid's 200px label width. */
+function displayLabel(label: string): string {
+  return wrapText(label, FONT_SIZES.nodeLabel, FONT_WEIGHTS.nodeLabel, NODE_LABEL_WRAP_WIDTH)
+}
+
 function estimateNodeSize(id: string, label: string, shape: string): { width: number; height: number } {
   const metrics = measureMultilineText(label, FONT_SIZES.nodeLabel, FONT_WEIGHTS.nodeLabel)
 
@@ -86,7 +91,7 @@ function estimateNodeSize(id: string, label: string, shape: string): { width: nu
     width += NODE_PADDING.horizontal
   }
 
-  if (shape === 'trapezoid' || shape === 'trapezoid-alt') {
+  if (shape === 'trapezoid' || shape === 'trapezoid-alt' || shape === 'lean-right' || shape === 'lean-left') {
     width += NODE_PADDING.horizontal
   }
 
@@ -268,7 +273,7 @@ function mermaidToElk(
   // Add top-level nodes (those not in any subgraph)
   for (const [id, node] of graph.nodes) {
     if (!subgraphNodeIds.has(id) && !subgraphIds.has(id)) {
-      const size = estimateNodeSize(id, node.label, node.shape)
+      const size = estimateNodeSize(id, displayLabel(node.label), node.shape)
       elkGraph.children!.push({
         id,
         width: size.width,
@@ -390,7 +395,7 @@ function subgraphToElk(
   for (const nodeId of sg.nodeIds) {
     const node = graph.nodes.get(nodeId)
     if (node) {
-      const size = estimateNodeSize(nodeId, node.label, node.shape)
+      const size = estimateNodeSize(nodeId, displayLabel(node.label), node.shape)
       elkNode.children!.push({
         id: nodeId,
         width: size.width,
@@ -634,7 +639,7 @@ function extractNodesAndGroups(
 
         nodes.push({
           id: child.id,
-          label: mNode.label,
+          label: displayLabel(mNode.label),
           shape: mNode.shape,
           x,
           y,
@@ -1410,9 +1415,39 @@ export function layoutGraphSync(
   options: RenderOptions = {}
 ): PositionedGraph {
   const opts = { ...DEFAULTS, ...options }
+  const result = elkLayoutSync(mermaidToElk(graph, opts))
+  return elkToPositioned(wrapIfStrip(result, graph, opts), graph, DEFAULTS.mergeEdges)
+}
+
+/** Aspect ratio (long side / short side) above which a large layout is re-run with wrapping. */
+const STRIP_ASPECT = 6
+/** Graphs with fewer nodes are never wrapped, so ordinary diagrams are untouched. */
+const STRIP_MIN_NODES = 24
+
+/**
+ * A long chain in LR/TB direction comes out as one strip (e.g. 48 nodes in
+ * 6 subgraphs: 9543×177). Re-run such a layout with ELK's multi-edge
+ * wrapping at Mermaid-like proportions; keep the first result when wrapping
+ * does not produce finite geometry.
+ */
+function wrapIfStrip(
+  result: ElkNode,
+  graph: MermaidGraph,
+  opts: Parameters<typeof mermaidToElk>[1],
+): ElkNode {
+  const width = result.width ?? 0
+  const height = result.height ?? 0
+  if (graph.nodes.size < STRIP_MIN_NODES || !(Math.max(width, height) > STRIP_ASPECT * Math.min(width, height))) {
+    return result
+  }
   const elkGraph = mermaidToElk(graph, opts)
-  const result = elkLayoutSync(elkGraph)
-  return elkToPositioned(result, graph, DEFAULTS.mergeEdges)
+  elkGraph.layoutOptions = {
+    ...elkGraph.layoutOptions,
+    'elk.layered.wrapping.strategy': 'MULTI_EDGE',
+    'elk.aspectRatio': '1.6',
+  }
+  const wrapped = elkLayoutSync(elkGraph)
+  return Number.isFinite(wrapped.width) && Number.isFinite(wrapped.height) ? wrapped : result
 }
 
 /**

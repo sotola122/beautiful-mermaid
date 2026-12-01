@@ -8,6 +8,7 @@ import { parseSequenceDiagram } from '../sequence/parser.ts'
 import { layoutSequenceDiagram } from '../sequence/layout.ts'
 import { parseXYChart } from '../xychart/parser.ts'
 import { parseClassDiagram } from '../class/parser.ts'
+import { parseMermaid } from '../parser.ts'
 import { layoutXYChart } from '../xychart/layout.ts'
 import { parseSwimlane } from '../swimlane/parser.ts'
 import { layoutSwimlane } from '../swimlane/layout.ts'
@@ -256,3 +257,84 @@ describe('sequence multi-line text', () => {
   })
 })
 
+
+describe('flowchart labels and shapes (follow-up)', () => {
+  const nodeText = (svg: string, id: string) => {
+    const group = svg.match(new RegExp(`<g class="node" data-id="${id}"[\\s\\S]*?</g>`))![0]
+    return [...group.matchAll(/<text[^>]*>([\s\S]*?)<\/text>/g)]
+      .map((m) => m[1]!.replace(/<tspan x="[^"]*"[^>]*>/g, '\n').replace(/<[^>]+>/g, '').replace(/^\n/, ''))
+      .join('\n')
+  }
+
+  test('Mermaid entity codes are decoded and HTML tags keep their text', () => {
+    const svg = renderMermaidSVG('graph TD\n  A["記号 <b>&amp;</b> #quot;quote#quot; #35; <code>x</code>"]')
+    expect(nodeText(svg, 'A')).toBe('記号 &amp; &quot;quote&quot; # x')
+    expect(svg).toContain('<tspan font-weight="bold">&amp;</tspan>')
+  })
+
+  test('[/text/] and [\\text\\] are parallelograms, and do not swallow the next node', () => {
+    const graph = parseMermaid('graph TD\n  A[/in/] --> B[\\out\\]')
+    expect([...graph.nodes.values()].map((n) => [n.id, n.label, n.shape])).toEqual([
+      ['A', 'in', 'lean-right'],
+      ['B', 'out', 'lean-left'],
+    ])
+    const svg = renderMermaidSVG('graph TD\n  A[/in/] --> B[\\out\\]')
+    expect(svg).toMatch(/data-shape="lean-right">\s*<polygon/)
+    expect(svg).toMatch(/data-shape="lean-left">\s*<polygon/)
+  })
+
+  test('long node labels wrap at 200px, at spaces and between CJK characters', () => {
+    const long = 'This is a very long label that goes on and on to check wrapping and overflow behaviour'
+    const jp = '受信したフレームを復号して検証し結果を上位層へ通知する長い説明文です'
+    for (const label of [long, jp]) {
+      const svg = renderMermaidSVG(`graph LR\n  A["${label}"]`)
+      const lines = nodeText(svg, 'A').split('\n')
+      expect(lines.length).toBeGreaterThan(1)
+      expect(lines.join(label === long ? ' ' : '')).toBe(label)
+      for (const line of lines) {
+        expect(measureTextWidth(line, FONT_SIZES.nodeLabel, FONT_WEIGHTS.nodeLabel)).toBeLessThanOrEqual(200)
+      }
+    }
+  })
+
+  test('an unclosed node bracket is a parse error naming the line', () => {
+    expect(() => renderMermaidSVG('graph TD\n  A[start --> B[end]')).toThrow(/A\[start --> B\[end\]/)
+  })
+
+  test('a 48-node chain in subgraphs is wrapped instead of one strip', () => {
+    let src = 'flowchart LR\n'
+    for (let g = 0; g < 6; g++) {
+      src += `  subgraph S${g} [Stage ${g}]\n`
+      for (let i = 0; i < 7; i++) src += `    N${g}_${i}[Step ${g}.${i} process] --> N${g}_${i + 1}[Step ${g}.${i + 1} process]\n`
+      src += '  end\n'
+    }
+    for (let g = 0; g < 5; g++) src += `  N${g}_7 --> N${g + 1}_0\n`
+    const [w, h] = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(renderMermaidSVG(src))!.slice(1).map(Number)
+    expect(w! / h!).toBeLessThan(10)
+  })
+})
+
+describe('xychart dense categories (follow-up)', () => {
+  const cats = Array.from({ length: 48 }, (_, i) => `${String(i >> 1).padStart(2, '0')}:${i % 2 ? '30' : '00'}`)
+  const vals = cats.map((_, i) => Math.round(50 + 40 * Math.sin(i / 3)))
+  const src = `xychart-beta\n  x-axis [${cats.join(', ')}]\n  y-axis 0 --> ${Math.max(...vals)}\n  line [${vals.join(', ')}]`
+
+  test('category labels are thinned so neighbours never overlap', () => {
+    const chart = layoutXYChart(parseXYChart(lines(src)))
+    const shown = chart.xAxis.ticks.filter((t) => t.label)
+    expect(shown.length).toBeLessThan(48)
+    for (let i = 1; i < shown.length; i++) {
+      const w = (t: { label: string }) => measureTextWidth(t.label, 14, 400)
+      expect(shown[i]!.labelX - shown[i - 1]!.labelX).toBeGreaterThan((w(shown[i]!) + w(shown[i - 1]!)) / 2)
+    }
+  })
+
+  test('the line never rises above the plot area (no spline overshoot)', () => {
+    const svg = renderMermaidSVG(src)
+    const chart = layoutXYChart(parseXYChart(lines(src)))
+    const d = /<path d="([^"]+)" class="xychart-line /.exec(svg)![1]!
+    const ys = [...d.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((m) => Number(m[2]))
+    expect(Math.min(...ys)).toBeGreaterThanOrEqual(chart.plotArea.y - 0.01)
+    expect(Math.max(...ys)).toBeLessThanOrEqual(chart.plotArea.y + chart.plotArea.height + 0.01)
+  })
+})

@@ -291,3 +291,20 @@ export const trapezoidAltRenderer: ShapeRenderer = {
 
   getAttachmentPoint: getBoxAttachmentPoint,
 }
+
+// ============================================================================
+// Parallelograms [/text/] and [\text\] — slanted corner markers
+// ============================================================================
+
+function leanRenderer(shape: 'lean-right' | 'lean-left'): ShapeRenderer {
+  return {
+    getDimensions: getBoxDimensions,
+    render(label, dimensions, options) {
+      return renderBox(label, dimensions, getCorners(shape, options.useAscii), options.useAscii)
+    },
+    getAttachmentPoint: getBoxAttachmentPoint,
+  }
+}
+
+export const leanRightRenderer: ShapeRenderer = leanRenderer('lean-right')
+export const leanLeftRenderer: ShapeRenderer = leanRenderer('lean-left')

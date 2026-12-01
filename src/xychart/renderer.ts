@@ -129,7 +129,7 @@ export function renderXYChartSvg(
   // 3. Lines — shadow first (wider, low opacity), then crisp line on top
   for (const line of chart.lines) {
     if (line.points.length === 0) continue
-    const d = smoothCurvePath(line.points)
+    const d = chart.horizontal ? smoothCurvePathAlongY(line.points) : smoothCurvePath(line.points)
     parts.push(`<path d="${d}" class="xychart-line-shadow xychart-color-${line.colorIndex}" transform="translate(0,2)"/>`)
     parts.push(`<path d="${d}" class="xychart-line xychart-color-${line.colorIndex}"/>`)
   }
@@ -207,7 +207,9 @@ export function renderXYChartSvg(
   }
 
   // 5. Axis labels (no axis lines, no tick marks — just floating labels)
+  // Thinned category ticks carry an empty label.
   for (const tick of chart.xAxis.ticks) {
+    if (!tick.label) continue
     parts.push(
       `<text x="${tick.labelX}" y="${tick.labelY}" text-anchor="${tick.textAnchor}" ` +
       `font-size="${CHART_FONT.labelSize}" font-weight="${CHART_FONT.labelWeight}" ` +
@@ -215,6 +217,7 @@ export function renderXYChartSvg(
     )
   }
   for (const tick of chart.yAxis.ticks) {
+    if (!tick.label) continue
     parts.push(
       `<text x="${tick.labelX}" y="${tick.labelY}" text-anchor="${tick.textAnchor}" ` +
       `font-size="${CHART_FONT.labelSize}" font-weight="${CHART_FONT.labelWeight}" ` +
@@ -388,15 +391,21 @@ function roundedRightBarPath(x: number, y: number, w: number, h: number, radius:
 }
 
 // ============================================================================
-// Smooth line interpolation — Natural cubic spline
+// Smooth line interpolation — monotone cubic (Fritsch–Carlson)
 //
-// Computes the mathematically smoothest curve through all data points by
-// minimizing total curvature (integrated second derivative). Treats y as a
-// function of x, so the curve can never go backwards.
-//
-// Algorithm: tridiagonal system for second derivatives (Thomas algorithm),
-// then convert each cubic segment to SVG cubic Bezier commands.
+// Treats y as a function of x, so the curve can never go backwards, and keeps
+// every segment within its two data values: no overshoot past the axis range.
+// Each cubic segment is emitted as an SVG cubic Bezier command.
 // ============================================================================
+
+/**
+ * Horizontal charts run the category axis vertically, so the value is a
+ * function of y: interpolate in swapped coordinates and swap them back.
+ */
+function smoothCurvePathAlongY(points: Array<{ x: number; y: number }>): string {
+  const swapped = smoothCurvePath(points.map(p => ({ x: p.y, y: p.x })))
+  return swapped.replace(/(-?[\d.]+),(-?[\d.]+)/g, '$2,$1')
+}
 
 function smoothCurvePath(points: Array<{ x: number; y: number }>): string {
   if (points.length === 0) return ''
@@ -415,37 +424,19 @@ function smoothCurvePath(points: Array<{ x: number; y: number }>): string {
     delta.push(h[i]! === 0 ? 0 : (points[i + 1]!.y - points[i]!.y) / h[i]!)
   }
 
-  // 2. Solve tridiagonal system for second derivatives c[] (natural boundary: c[0] = c[n-1] = 0)
-  const c = new Array<number>(n).fill(0)
-  if (n > 2) {
-    // Forward elimination
-    const cp = new Array<number>(n).fill(0) // modified upper diagonal
-    const dp = new Array<number>(n).fill(0) // modified right-hand side
-    for (let i = 1; i < n - 1; i++) {
-      const diag = 2 * (h[i - 1]! + h[i]!)
-      const rhs = 3 * (delta[i]! - delta[i - 1]!)
-      if (i === 1) {
-        cp[i] = h[i]! / diag
-        dp[i] = rhs / diag
-      } else {
-        const w = diag - h[i - 1]! * cp[i - 1]!
-        cp[i] = h[i]! / w
-        dp[i] = (rhs - h[i - 1]! * dp[i - 1]!) / w
-      }
-    }
-    // Back substitution
-    for (let i = n - 2; i >= 1; i--) {
-      c[i] = dp[i]! - cp[i]! * c[i + 1]!
-    }
-  }
-
-  // 3. Compute first derivatives (slopes) at each knot
+  // 2. Monotone slopes (Fritsch–Carlson, as d3.curveMonotoneX): zero at a
+  // local extremum and limited elsewhere, so each segment stays between its
+  // two data values and the curve never leaves the data range.
   const slopes = new Array<number>(n).fill(0)
-  for (let i = 0; i < n - 1; i++) {
-    slopes[i] = delta[i]! - h[i]! * (2 * c[i]! + c[i + 1]!) / 3
+  slopes[0] = delta[0]!
+  slopes[n - 1] = delta[n - 2]!
+  for (let i = 1; i < n - 1; i++) {
+    const s0 = delta[i - 1]!
+    const s1 = delta[i]!
+    if (s0 * s1 <= 0) continue
+    const p = (s0 * h[i]! + s1 * h[i - 1]!) / (h[i - 1]! + h[i]!)
+    slopes[i] = Math.sign(s0) * Math.min(Math.abs(s0), Math.abs(s1), 0.5 * Math.abs(p)) * 2
   }
-  // Slope at last point: derivative of last segment at its end
-  slopes[n - 1] = delta[n - 2]! + h[n - 2]! * (c[n - 2]!) / 3
 
   // 4. Convert to cubic Bezier — control points strictly between endpoints in x
   let path = `M${r(points[0]!.x)},${r(points[0]!.y)}`

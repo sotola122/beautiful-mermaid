@@ -39,6 +39,8 @@ export type NodeShape =
   | 'asymmetric'     // >text]    — flag/banner shape
   | 'trapezoid'      // [/text\]  — wider bottom
   | 'trapezoid-alt'  // [\text/]  — wider top
+  | 'lean-right'     // [/text/]  — parallelogram leaning right
+  | 'lean-left'      // [\text\]  — parallelogram leaning left
   // Batch 3 state diagram pseudostates
   | 'state-start'    // filled circle (start pseudostate)
   | 'state-end'      // bullseye circle (end pseudostate)

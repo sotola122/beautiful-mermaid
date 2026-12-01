@@ -391,3 +391,39 @@ export function measureMultilineText(
     lineHeight,
   }
 }
+
+/** Mermaid's default maximum width (px) of a node label line before it wraps. */
+export const NODE_LABEL_WRAP_WIDTH = 200
+
+const FORMAT_TAG = /<\/?(?:b|strong|i|em|u|s|del)\s*>/i
+const FULLWIDTH_BREAK = /[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/
+
+/**
+ * Wrap each line of `text` so no line is wider than `maxWidth`, breaking at
+ * spaces and between CJK characters (a single word wider than `maxWidth`
+ * stays whole). Lines with inline formatting tags are left as they are,
+ * because a tag pair split across lines would lose its styling.
+ */
+export function wrapText(text: string, fontSize: number, fontWeight: number, maxWidth: number): string {
+  return text
+    .split('\n')
+    .map((line) => {
+      if (FORMAT_TAG.test(line) || measureTextWidth(line, fontSize, fontWeight) <= maxWidth) return line
+      // Tokens: words with their trailing space, or single CJK characters.
+      const tokens = line.match(/[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]|[^\s\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]+\s*|\s+/g) ?? [line]
+      const out: string[] = []
+      let current = ''
+      for (const token of tokens) {
+        const candidate = current + token
+        if (current && measureTextWidth(candidate.trimEnd(), fontSize, fontWeight) > maxWidth) {
+          out.push(current.trimEnd())
+          current = FULLWIDTH_BREAK.test(token) ? token : token.trimStart()
+        } else {
+          current = candidate
+        }
+      }
+      if (current.trim()) out.push(current.trimEnd())
+      return out.join('\n')
+    })
+    .join('\n')
+}

@@ -420,9 +420,12 @@ const NODE_PATTERNS: Array<{ regex: RegExp; shape: NodeShape }> = [
   { regex: /^([\w-]+)\[\[(.+?)\]\]/,     shape: 'subroutine' },    // A[[text]]
   { regex: /^([\w-]+)\[\((.+?)\)\]/,     shape: 'cylinder' },      // A[(text)]
 
-  // Trapezoid variants — must come before plain [text]
-  { regex: /^([\w-]+)\[\/(.+?)\\\]/,     shape: 'trapezoid' },     // A[/text\]
-  { regex: /^([\w-]+)\[\\(.+?)\/\]/,     shape: 'trapezoid-alt' }, // A[\text/]
+  // Trapezoid and parallelogram variants — must come before plain [text].
+  // The label may not contain "]", so one node never swallows the next.
+  { regex: /^([\w-]+)\[\/([^\]]+?)\\\]/,  shape: 'trapezoid' },     // A[/text\]
+  { regex: /^([\w-]+)\[\\([^\]]+?)\/\]/,  shape: 'trapezoid-alt' }, // A[\text/]
+  { regex: /^([\w-]+)\[\/([^\]]+?)\/\]/,   shape: 'lean-right' },    // A[/text/]
+  { regex: /^([\w-]+)\[\\([^\]]+?)\\\]/, shape: 'lean-left' },     // A[\text\]
 
   // Asymmetric flag shape
   { regex: /^([\w-]+)>(.+?)\]/,          shape: 'asymmetric' },    // A>text]
@@ -430,8 +433,9 @@ const NODE_PATTERNS: Array<{ regex: RegExp; shape: NodeShape }> = [
   // Double curly braces (hexagon) — must come before single {text}
   { regex: /^([\w-]+)\{\{(.+?)\}\}/,     shape: 'hexagon' },       // A{{text}}
 
-  // Single-char delimiters (last — most common, least specific)
-  { regex: /^([\w-]+)\[(.+?)\]/,         shape: 'rectangle' },     // A[text]
+  // Single-char delimiters (last — most common, least specific).
+  // A quoted label runs to the closing quote, so it may contain "]".
+  { regex: /^([\w-]+)\[(".*?"(?=\])|.+?)\]/, shape: 'rectangle' },     // A[text]
   { regex: /^([\w-]+)\((.+?)\)/,         shape: 'rounded' },       // A(text)
   { regex: /^([\w-]+)\{(.+?)\}/,         shape: 'diamond' },       // A{text}
 ]
@@ -571,7 +575,13 @@ function consumeNode(
     const match = text.match(regex)
     if (match) {
       id = match[1]!
-      const label = normalizeBrTags(match[2]!)
+      const raw = match[2]!
+      // An unquoted label containing another opening bracket means a node was
+      // left unclosed (`A[start --> B[end]`); Mermaid rejects it too.
+      if (!raw.startsWith('"') && /[[({]/.test(raw)) {
+        throw new Error(`Malformed node "${match[0]}": unclosed bracket or unquoted bracket in label (line: ${text.trim()})`)
+      }
+      const label = normalizeBrTags(raw)
       registerNode(graph, subgraphStack, { id, label, shape })
       remaining = text.slice(match[0].length)
       break

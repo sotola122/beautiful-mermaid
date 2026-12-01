@@ -6,6 +6,7 @@
 // Used across all diagram types (flowcharts, state, sequence, class, ER).
 // ============================================================================
 
+import { decodeHTMLStrict } from 'entities'
 import { LINE_HEIGHT_RATIO } from './text-metrics.ts'
 
 /**
@@ -19,7 +20,17 @@ export function normalizeBrTags(label: string): string {
   return unquoted
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/\\n/g, '\n')
-    .replace(/<\/?(?:sub|sup|small|mark)\s*>/gi, '')
+    // HTML elements that SVG text cannot style keep their text content.
+    .replace(/<\/?(?:a|abbr|code|div|font|kbd|mark|p|q|samp|small|span|sub|sup|tt|var)(?:\s[^<>]*)?>/gi, '')
+    // Mermaid entity codes: #35; → "#", #quot; → '"', #9829; → "♥"
+    .replace(/#(\d+);/g, (code, n: string) => {
+      const cp = Number(n)
+      return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : code
+    })
+    .replace(/#([a-zA-Z][a-zA-Z0-9]*);/g, (code, name: string) => {
+      const decoded = decodeHTMLStrict(`&${name};`)
+      return decoded === `&${name};` ? code : decoded
+    })
     // Markdown formatting → HTML tags (order matters: ** before *)
     .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
     .replace(/(?<!\*)\*([^\s*](?:[^*]*[^\s*])?)\*(?!\*)/g, '<i>$1</i>')

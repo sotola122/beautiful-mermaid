@@ -21,6 +21,8 @@ const XY = {
   titleFontWeight: 600,
   titleHeight: 42,
   axisLabelFontSize: 14,
+  /** Minimum free space (px) between two neighbouring category labels. */
+  categoryLabelGap: 8,
   axisLabelFontWeight: 400,
   axisTitleFontSize: 15,
   axisTitleFontWeight: 500,
@@ -201,8 +203,9 @@ function layoutHorizontal(chart: XYChart): PositionedXYChart {
   }))
 
   // Y-axis (left): category ticks
+  const catStride = labelStride(catLabels.map(() => XY.axisLabelFontSize), bandHeight)
   const yTicks: AxisTick[] = catLabels.map((label, i) => ({
-    label,
+    label: i % catStride === 0 ? label : '',
     x: left, y: catScale(i),
     tx: left - XY.tickLength, ty: catScale(i),
     labelX: left - XY.yLabelGap, labelY: catScale(i),
@@ -313,11 +316,24 @@ function getCategoryLabels(chart: XYChart, count: number): string[] {
   return Array.from({ length: count }, (_, i) => String(i + 1))
 }
 
-function buildXTicks(chart: XYChart, xScale: (i: number) => number, axisY: number, _bandWidth: number): AxisTick[] {
+/**
+ * Every how many category labels one is shown so neighbours never overlap:
+ * `extent` is each label's size along the axis, `spacing` the band size.
+ */
+function labelStride(extents: number[], spacing: number): number {
+  const needed = Math.max(0, ...extents) + XY.categoryLabelGap
+  return Math.max(1, Math.ceil(needed / spacing))
+}
+
+function buildXTicks(chart: XYChart, xScale: (i: number) => number, axisY: number, bandWidth: number): AxisTick[] {
   const count = getDataCount(chart)
   const labels = getCategoryLabels(chart, count)
+  const stride = labelStride(
+    labels.map(l => estimateTextWidth(l, XY.axisLabelFontSize, XY.axisLabelFontWeight)),
+    bandWidth,
+  )
   return labels.map((label, i) => ({
-    label,
+    label: i % stride === 0 ? label : '',
     x: xScale(i), y: axisY,
     tx: xScale(i), ty: axisY + XY.tickLength,
     labelX: xScale(i), labelY: axisY + 18,

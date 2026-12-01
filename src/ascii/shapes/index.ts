@@ -20,6 +20,8 @@ import {
   asymmetricRenderer,
   trapezoidRenderer,
   trapezoidAltRenderer,
+  leanRightRenderer,
+  leanLeftRenderer,
 } from './special.ts'
 
 // Re-export types
@@ -47,6 +49,8 @@ export const shapeRegistry: ShapeRegistry = new Map<AsciiNodeShape, ShapeRendere
   ['asymmetric', asymmetricRenderer],
   ['trapezoid', trapezoidRenderer],
   ['trapezoid-alt', trapezoidAltRenderer],
+  ['lean-right', leanRightRenderer],
+  ['lean-left', leanLeftRenderer],
 
   // State diagram pseudo-states
   ['state-start', stateStartRenderer],

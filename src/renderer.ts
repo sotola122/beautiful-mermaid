@@ -372,6 +372,10 @@ function renderNodeShape(node: PositionedNode): string {
       return renderTrapezoid(x, y, width, height, fill, stroke, sw)
     case 'trapezoid-alt':
       return renderTrapezoidAlt(x, y, width, height, fill, stroke, sw)
+    case 'lean-right':
+      return renderParallelogram(x, y, width, height, fill, stroke, sw, 1)
+    case 'lean-left':
+      return renderParallelogram(x, y, width, height, fill, stroke, sw, -1)
     case 'state-start':
       return renderStateStart(x, y, width, height)
     case 'state-end':
@@ -537,6 +541,21 @@ function renderTrapezoidAlt(x: number, y: number, w: number, h: number, fill: st
     `${x + w},${y}`,                 // top-right (full width)
     `${x + w - inset},${y + h}`,     // bottom-right (indented)
     `${x + inset},${y + h}`,         // bottom-left (indented)
+  ].join(' ')
+
+  return `<polygon points="${points}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" />`
+}
+
+/** Parallelogram [/text/] (lean = 1, top shifted right) or [\text\] (lean = -1). */
+function renderParallelogram(x: number, y: number, w: number, h: number, fill: string, stroke: string, sw: string, lean: 1 | -1): string {
+  const inset = w * 0.15
+  const top = lean === 1 ? [x + inset, x + w] : [x, x + w - inset]
+  const bottom = lean === 1 ? [x, x + w - inset] : [x + inset, x + w]
+  const points = [
+    `${top[0]},${y}`,
+    `${top[1]},${y}`,
+    `${bottom[1]},${y + h}`,
+    `${bottom[0]},${y + h}`,
   ].join(' ')
 
   return `<polygon points="${points}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" />`
