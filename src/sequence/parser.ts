@@ -1,5 +1,5 @@
-import type { SequenceDiagram, Actor, Message, Block, Note } from './types.ts'
-import { normalizeBrTags } from '../multiline-utils.ts'
+import type { SequenceDiagram, Actor, Message, Block, Note } from './types.js'
+import { normalizeBrTags } from '../multiline-utils.js'
 
 // ============================================================================
 // Sequence diagram parser

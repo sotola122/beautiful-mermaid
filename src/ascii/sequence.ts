@@ -9,11 +9,11 @@
 // Instead: actors → columns, messages → rows, all positioned linearly.
 // ============================================================================
 
-import { parseSequenceDiagram } from '../sequence/parser.ts'
-import type { SequenceDiagram, Block } from '../sequence/types.ts'
-import type { Canvas, AsciiConfig, RoleCanvas, CharRole, AsciiTheme, ColorMode } from './types.ts'
-import { mkCanvas, mkRoleCanvas, canvasToString, increaseSize, increaseRoleCanvasSize, setRole } from './canvas.ts'
-import { splitLines, maxLineWidth, lineCount } from './multiline-utils.ts'
+import { parseSequenceDiagram } from '../sequence/parser.js'
+import type { SequenceDiagram, Block } from '../sequence/types.js'
+import type { Canvas, AsciiConfig, RoleCanvas, CharRole, AsciiTheme, ColorMode } from './types.js'
+import { mkCanvas, mkRoleCanvas, canvasToString, increaseSize, increaseRoleCanvasSize, setRole } from './canvas.js'
+import { splitLines, maxLineWidth, lineCount } from './multiline-utils.js'
 
 /** Classify a box-drawing character as 'border' or 'text'. */
 function classifyBoxChar(ch: string): CharRole {

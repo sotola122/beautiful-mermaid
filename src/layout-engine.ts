@@ -28,11 +28,11 @@ import type {
   PositionedGroup,
   Point,
   RenderOptions,
-} from './types.ts'
-import { FONT_SIZES, FONT_WEIGHTS, NODE_PADDING, ARROW_HEAD } from './styles.ts'
-import { measureMultilineText, NODE_LABEL_WRAP_WIDTH, wrapText } from './text-metrics.ts'
-import { elkLayoutSync } from './elk-instance.ts'
-import { clipEdgeToShape } from './shape-clipping.ts'
+} from './types.js'
+import { FONT_SIZES, FONT_WEIGHTS, NODE_PADDING, ARROW_HEAD } from './styles.js'
+import { measureMultilineText, NODE_LABEL_WRAP_WIDTH, wrapText } from './text-metrics.js'
+import { elkLayoutSync } from './elk-instance.js'
+import { clipEdgeToShape } from './shape-clipping.js'
 
 // ============================================================================
 // Layout options

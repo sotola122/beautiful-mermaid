@@ -16,19 +16,19 @@
 //   const ascii = renderMermaidASCII('graph LR\n  A --> B')
 // ============================================================================
 
-import { parseMermaid } from '../parser.ts'
-import { DiagramRenderError } from '../errors.ts'
-import { detectExtendedKind, isWireglyphSource } from '../detect.ts'
-import { convertToAsciiGraph } from './converter.ts'
-import { createMapping } from './grid.ts'
-import { drawGraph } from './draw.ts'
-import { canvasToString, flipCanvasVertically, flipRoleCanvasVertically } from './canvas.ts'
-import { renderSequenceAscii } from './sequence.ts'
-import { renderClassAscii } from './class-diagram.ts'
-import { renderErAscii } from './er-diagram.ts'
-import { renderXYChartAscii } from './xychart.ts'
-import { detectColorMode, DEFAULT_ASCII_THEME, diagramColorsToAsciiTheme } from './ansi.ts'
-import type { AsciiConfig, AsciiTheme, ColorMode } from './types.ts'
+import { parseMermaid } from '../parser.js'
+import { DiagramRenderError } from '../errors.js'
+import { detectExtendedKind, isWireglyphSource } from '../detect.js'
+import { convertToAsciiGraph } from './converter.js'
+import { createMapping } from './grid.js'
+import { drawGraph } from './draw.js'
+import { canvasToString, flipCanvasVertically, flipRoleCanvasVertically } from './canvas.js'
+import { renderSequenceAscii } from './sequence.js'
+import { renderClassAscii } from './class-diagram.js'
+import { renderErAscii } from './er-diagram.js'
+import { renderXYChartAscii } from './xychart.js'
+import { detectColorMode, DEFAULT_ASCII_THEME, diagramColorsToAsciiTheme } from './ansi.js'
+import type { AsciiConfig, AsciiTheme, ColorMode } from './types.js'
 
 // Re-export types for external use
 export type { AsciiTheme, ColorMode }

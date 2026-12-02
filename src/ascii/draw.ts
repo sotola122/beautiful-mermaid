@@ -9,18 +9,18 @@
 import type {
   Canvas, DrawingCoord, GridCoord, Direction,
   AsciiGraph, AsciiNode, AsciiEdge, AsciiSubgraph, AsciiEdgeStyle, EdgeBundle,
-} from './types.ts'
+} from './types.js'
 import {
   Up, Down, Left, Right, UpperLeft, UpperRight, LowerLeft, LowerRight, Middle,
   drawingCoordEquals,
-} from './types.ts'
-import { mkCanvas, copyCanvas, getCanvasSize, mergeCanvases, drawText, mkRoleCanvas, setRole, mergeRoleCanvases } from './canvas.ts'
-import type { RoleCanvas, CharRole } from './types.ts'
-import { determineDirection, dirEquals } from './edge-routing.ts'
-import { gridToDrawingCoord, lineToDrawing } from './grid.ts'
-import { splitLines } from './multiline-utils.ts'
-import { getCorners } from './shapes/corners.ts'
-import { getShapeAttachmentPoint } from './shapes/index.ts'
+} from './types.js'
+import { mkCanvas, copyCanvas, getCanvasSize, mergeCanvases, drawText, mkRoleCanvas, setRole, mergeRoleCanvases } from './canvas.js'
+import type { RoleCanvas, CharRole } from './types.js'
+import { determineDirection, dirEquals } from './edge-routing.js'
+import { gridToDrawingCoord, lineToDrawing } from './grid.js'
+import { splitLines } from './multiline-utils.js'
+import { getCorners } from './shapes/corners.js'
+import { getShapeAttachmentPoint } from './shapes/index.js'
 
 // ============================================================================
 // Node drawing — renders a node using shape-aware rendering

@@ -1,4 +1,4 @@
-import type { XYChart, XYAxis, XYChartSeries } from './types.ts'
+import type { XYChart, XYAxis, XYChartSeries } from './types.js'
 
 // ============================================================================
 // XY Chart parser

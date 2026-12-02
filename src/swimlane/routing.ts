@@ -1,4 +1,4 @@
-import { DiagramRenderError } from "../errors.ts";
+import { DiagramRenderError } from "../errors.js";
 import type {
   Box,
   PositionedNode,
@@ -7,7 +7,7 @@ import type {
   SwimlaneLayout,
   SwimlaneRoutePlan,
   SwimlaneSide,
-} from "./types.ts";
+} from "./types.js";
 import {
   CLEAR,
   ENDPOINT_PAD,
@@ -21,9 +21,9 @@ import {
   segmentHits,
   uniqueSorted,
   type Point,
-} from "./geometry.ts";
-import { chainSides, outerStub, sidePort, sidePortOffsets, stubDistance } from "./ports.ts";
-import { placeLabel, segmentBoxes } from "./labels.ts";
+} from "./geometry.js";
+import { chainSides, outerStub, sidePort, sidePortOffsets, stubDistance } from "./ports.js";
+import { placeLabel, segmentBoxes } from "./labels.js";
 
 export const SWL_E_ROUTING = "SWL_E_ROUTING";
 

@@ -1,4 +1,4 @@
-import { DiagramRenderError, type DiagramDiagnostic } from './errors.ts'
+import { DiagramRenderError, type DiagramDiagnostic } from './errors.js'
 
 export const BM_E_NONFINITE_GEOMETRY = 'BM_E_NONFINITE_GEOMETRY'
 /** The layout has no positive size: the source declares no drawable element. */

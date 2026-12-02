@@ -7,7 +7,27 @@
 // ============================================================================
 
 import { decodeHTMLStrict } from 'entities'
-import { LINE_HEIGHT_RATIO } from './text-metrics.ts'
+import { LINE_HEIGHT_RATIO } from './text-metrics.js'
+
+const MERMAID_ENTITY = /#(?:(\d+)|([a-zA-Z][a-zA-Z0-9]*));/g
+
+/** A single character XML 1.0 allows (the `Char` production). */
+const XML_CHAR = /^[\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]$/u
+
+/** Characters XML 1.0 forbids: C0 controls other than tab/LF/CR, lone surrogates, U+FFFE, U+FFFF. */
+const NON_XML_CHARS = /[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu
+
+/** Unknown names and code points XML cannot carry (`#1;`) stay literal. */
+function decodeMermaidEntity(code: string, decimal: string | undefined, name: string | undefined): string {
+  if (decimal !== undefined) {
+    const cp = Number(decimal)
+    if (cp > 0x10ffff) return code
+    const char = String.fromCodePoint(cp)
+    return XML_CHAR.test(char) ? char : code
+  }
+  const decoded = decodeHTMLStrict(`&${name};`)
+  return decoded === `&${name};` ? code : decoded
+}
 
 /**
  * Normalize label text: strip surrounding quotes, convert <br> tags and
@@ -22,19 +42,18 @@ export function normalizeBrTags(label: string): string {
     .replace(/\\n/g, '\n')
     // HTML elements that SVG text cannot style keep their text content.
     .replace(/<\/?(?:a|abbr|code|div|font|kbd|mark|p|q|samp|small|span|sub|sup|tt|var)(?:\s[^<>]*)?>/gi, '')
-    // Mermaid entity codes: #35; → "#", #quot; → '"', #9829; → "♥"
-    .replace(/#(\d+);/g, (code, n: string) => {
-      const cp = Number(n)
-      return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : code
-    })
-    .replace(/#([a-zA-Z][a-zA-Z0-9]*);/g, (code, name: string) => {
-      const decoded = decodeHTMLStrict(`&${name};`)
-      return decoded === `&${name};` ? code : decoded
-    })
     // Markdown formatting → HTML tags (order matters: ** before *)
     .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
     .replace(/(?<!\*)\*([^\s*](?:[^*]*[^\s*])?)\*(?!\*)/g, '<i>$1</i>')
     .replace(/~~(.+?)~~/g, '<s>$1</s>')
+    // Mermaid entity codes, decoded last and in one pass so decoded text is
+    // never reinterpreted: #35; → "#", #quot; → '"', #35;copy; → "#copy;".
+    .replace(MERMAID_ENTITY, decodeMermaidEntity)
+}
+
+/** Replace characters XML 1.0 cannot carry with U+FFFD so the SVG stays well-formed. */
+export function replaceNonXmlChars(text: string): string {
+  return text.replace(NON_XML_CHARS, '\uFFFD')
 }
 
 /**
@@ -49,7 +68,7 @@ export function stripFormattingTags(text: string): string {
  * Escape special XML characters in text content.
  */
 export function escapeXml(text: string): string {
-  return text
+  return replaceNonXmlChars(text)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')

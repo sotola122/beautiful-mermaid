@@ -1,19 +1,19 @@
-import { svgId } from "../shared/svg-ids.ts";
-import { FONT_SIZES, FONT_WEIGHTS, STROKE_WIDTHS, ARROW_HEAD } from "../styles.ts";
-import { svgOpenTag, buildStyleBlock, type DiagramColors } from "../theme.ts";
+import { svgId } from "../shared/svg-ids.js";
+import { FONT_SIZES, FONT_WEIGHTS, STROKE_WIDTHS, ARROW_HEAD } from "../styles.js";
+import { svgOpenTag, buildStyleBlock, type DiagramColors } from "../theme.js";
 import {
   escapeXml,
   renderMultilineText,
   renderMultilineTextWithBackground,
-} from "../multiline-utils.ts";
-import { measureMultilineText } from "../text-metrics.ts";
+} from "../multiline-utils.js";
+import { measureMultilineText } from "../text-metrics.js";
 import type {
   Box,
   PositionedLane,
   PositionedNode,
   RoutedEdge,
   SwimlaneLayout,
-} from "./types.ts";
+} from "./types.js";
 
 function laneFill(colors: DiagramColors, index: number): string {
   const theme = colors.swimlane;

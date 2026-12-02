@@ -1,5 +1,5 @@
-import type { DiagramColors } from "./theme.ts";
-import type { RenderOptions } from "./types.ts";
+import type { DiagramColors } from "./theme.js";
+import type { RenderOptions } from "./types.js";
 
 export interface RegisteredDiagram {
   readonly id: string;

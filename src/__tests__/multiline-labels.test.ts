@@ -753,6 +753,20 @@ describe('renderMermaid – HTML entity decoding', () => {
     expect(svgRaw).toContain('List&lt;Item&gt;')
     expect(svgEncoded).toContain('List&lt;Item&gt;')
   })
+
+  it('decodes Mermaid entity codes exactly once', () => {
+    expect(normalizeBrTags('#35;copy; #35;35; #quot;x#quot; #copy; #9829;')).toBe('#copy; #35; "x" © ♥')
+    expect(normalizeBrTags('#42;#42;not bold#42;#42;')).toBe('**not bold**')
+  })
+
+  it('never emits characters XML 1.0 forbids', async () => {
+    expect(normalizeBrTags('#0; #1; #55296; #65535;')).toBe('#0; #1; #55296; #65535;')
+
+    const svg = await renderMermaid('graph TD\n  A["#1; and &#1;"]')
+    expect(svg).not.toMatch(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/)
+    expect(svg).toContain('data-label="#1; and \uFFFD"')
+    expect(svg).toContain('>#1; and \uFFFD</text>')
+  })
 })
 
 // ============================================================================

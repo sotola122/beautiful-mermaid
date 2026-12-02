@@ -1,11 +1,11 @@
-import type { RenderOptions } from "../types.ts";
-import { DiagramRenderError } from "../errors.ts";
-import { assertFiniteGeometry } from "../geometry-guard.ts";
-import { layoutSwimlane } from "./layout.ts";
-import { parseSwimlane } from "./parser.ts";
-import { renderSwimlaneSvg } from "./renderer.ts";
-import type { DiagramColors } from "../theme.ts";
-import { withFontMetrics } from "../text-metrics.ts";
+import type { RenderOptions } from "../types.js";
+import { DiagramRenderError } from "../errors.js";
+import { assertFiniteGeometry } from "../geometry-guard.js";
+import { layoutSwimlane } from "./layout.js";
+import { parseSwimlane } from "./parser.js";
+import { renderSwimlaneSvg } from "./renderer.js";
+import type { DiagramColors } from "../theme.js";
+import { withFontMetrics } from "../text-metrics.js";
 
 export function renderSwimlaneSVG(
   source: string,

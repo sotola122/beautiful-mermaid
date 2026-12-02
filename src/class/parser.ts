@@ -1,5 +1,5 @@
-import type { ClassDiagram, ClassNode, ClassRelationship, ClassMember, RelationshipType, ClassNamespace } from './types.ts'
-import { normalizeBrTags } from '../multiline-utils.ts'
+import type { ClassDiagram, ClassNode, ClassRelationship, ClassMember, RelationshipType, ClassNamespace } from './types.js'
+import { normalizeBrTags } from '../multiline-utils.js'
 
 // ============================================================================
 // Class diagram parser

@@ -5,14 +5,14 @@
 // Some shapes have unique internal structure (subroutine, cylinder) and keep
 // custom rendering. Others use the corner decorator pattern for simplicity.
 
-import type { Canvas, DrawingCoord, Direction } from '../types.ts'
-import { Up, Down, Left, Right } from '../types.ts'
-import { mkCanvas } from '../canvas.ts'
-import { splitLines } from '../multiline-utils.ts'
-import type { ShapeRenderer, ShapeDimensions, ShapeRenderOptions } from './types.ts'
-import { dirEquals } from '../edge-routing.ts'
-import { getBoxDimensions, renderBox, getBoxAttachmentPoint } from './rectangle.ts'
-import { getCorners } from './corners.ts'
+import type { Canvas, DrawingCoord, Direction } from '../types.js'
+import { Up, Down, Left, Right } from '../types.js'
+import { mkCanvas } from '../canvas.js'
+import { splitLines } from '../multiline-utils.js'
+import type { ShapeRenderer, ShapeDimensions, ShapeRenderOptions } from './types.js'
+import { dirEquals } from '../edge-routing.js'
+import { getBoxDimensions, renderBox, getBoxAttachmentPoint } from './rectangle.js'
+import { getCorners } from './corners.js'
 
 // ============================================================================
 // Subroutine — keeps custom double-border rendering

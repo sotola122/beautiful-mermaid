@@ -1,7 +1,7 @@
-import type { SequenceDiagram, PositionedSequenceDiagram, PositionedActor, Lifeline, PositionedMessage, Activation, PositionedBlock, PositionedNote } from './types.ts'
-import type { RenderOptions } from '../types.ts'
-import { estimateTextWidth, FONT_SIZES, FONT_WEIGHTS } from '../styles.ts'
-import { LINE_HEIGHT_RATIO } from '../text-metrics.ts'
+import type { SequenceDiagram, PositionedSequenceDiagram, PositionedActor, Lifeline, PositionedMessage, Activation, PositionedBlock, PositionedNote } from './types.js'
+import type { RenderOptions } from '../types.js'
+import { estimateTextWidth, FONT_SIZES, FONT_WEIGHTS } from '../styles.js'
+import { LINE_HEIGHT_RATIO } from '../text-metrics.js'
 
 /**
  * Widest rendered line of a (possibly multi-line) label.
@@ -128,25 +128,35 @@ export function layoutSequenceDiagram(
     : 0
   let messageY = actorY + SEQ.actorHeight + SEQ.headerGap + actorLabelDrop
   const edgeLineHeight = FONT_SIZES.edgeLabel * LINE_HEIGHT_RATIO
+  // How far a message label reaches above where a one-line label would. The
+  // renderer grows a normal label upwards from msg.y - 10 and centres a
+  // self-message label beside its loop, so extra lines rise by a full or a
+  // half line height respectively.
+  const labelRise = (label: string, isSelf: boolean) =>
+    ((label.split('\n').length - 1) * edgeLineHeight) / (isSelf ? 2 : 1)
   const messages: PositionedMessage[] = []
 
-  // Nesting: blocks are listed innermost-first (pushed on `end`), so every
-  // block nested in another comes earlier in the list. `innerLevels` is how
-  // many levels of blocks a block wraps; `headerRank` counts the nested blocks
-  // that open at the same message, whose header tabs stack inside this one.
+  // Nesting: the parser pushes a block on its `end`, so blocks arrive in
+  // post-order and a block's nested blocks are exactly the latest still
+  // unclaimed blocks that open at or after its first message. A stack of
+  // unclaimed blocks rebuilds the tree in one pass; earlier siblings stay on
+  // the stack for the enclosing block. `innerLevels` is how many levels of
+  // blocks a block wraps; `headerRank` counts the nested blocks that open at
+  // the same message, whose header tabs stack inside this one.
   const innerLevels: number[] = []
   const headerRank: number[] = []
+  const unclaimed: number[] = []
   diagram.blocks.forEach((block, i) => {
     let levels = 0
     let rank = 0
-    for (let j = 0; j < i; j++) {
-      const inner = diagram.blocks[j]!
-      if (inner.startIndex < block.startIndex || inner.endIndex > block.endIndex) continue
-      levels = Math.max(levels, innerLevels[j]! + 1)
-      if (inner.startIndex === block.startIndex) rank++
+    while (unclaimed.length > 0 && diagram.blocks[unclaimed[unclaimed.length - 1]!]!.startIndex >= block.startIndex) {
+      const inner = unclaimed.pop()!
+      levels = Math.max(levels, innerLevels[inner]! + 1)
+      if (diagram.blocks[inner]!.startIndex === block.startIndex) rank += headerRank[inner]! + 1
     }
     innerLevels.push(levels)
     headerRank.push(rank)
+    unclaimed.push(i)
   })
 
   // Pre-scan blocks to determine which message indices need extra vertical
@@ -193,8 +203,8 @@ export function layoutSequenceDiagram(
     // Add extra vertical space if this message sits below a block header or divider
     const extra = extraSpaceBefore.get(msgIdx) ?? 0
     if (extra > 0) messageY += extra
-    // A multi-line label above the arrow needs one more line height per extra line.
-    if (!isSelf) messageY += (msg.label.split('\n').length - 1) * edgeLineHeight
+    // A multi-line label reaches above the arrow by its extra lines.
+    messageY += labelRise(msg.label, isSelf)
 
     const x1 = actorCenterX[fromIdx]!
     const x2 = actorCenterX[toIdx]!
@@ -314,11 +324,13 @@ export function layoutSequenceDiagram(
   // 4. Position blocks (loop/alt/opt)
   const blocks: PositionedBlock[] = diagram.blocks.map((block, blockIdx) => {
     // Block spans from the Y of startIndex to endIndex messages; an outer
-    // block keeps a margin around the blocks nested inside it.
+    // block keeps a margin around the blocks nested inside it. The header
+    // sits above the full extent of the first message label.
     const levels = innerLevels[blockIdx]!
     const startMsg = messages[block.startIndex]
     const endMsg = messages[block.endIndex]
-    const blockTop = (startMsg?.y ?? messageY) - SEQ.blockPadTop - headerRank[blockIdx]! * SEQ.blockHeaderExtra
+    const contentTop = startMsg ? startMsg.y - labelRise(startMsg.label, startMsg.isSelf) : messageY
+    const blockTop = contentTop - SEQ.blockPadTop - headerRank[blockIdx]! * SEQ.blockHeaderExtra
     const blockBottom = (endMsg?.y ?? messageY) + SEQ.blockPadBottom + 12 + levels * SEQ.blockPadBottom
 
     // Block width spans all actors involved in its messages
@@ -398,7 +410,13 @@ export function layoutSequenceDiagram(
   // can extend beyond the actor-based viewport. Compute the true bounding box
   // across all positioned elements, then shift everything right if anything
   // extends left of the desired padding margin and expand the width to fit.
-  const diagramBottom = messageY + SEQ.padding
+  // Blocks closing on the final arrow keep a margin per nesting level below
+  // it, which no following row reserves. Keep the gap a single block closing
+  // on the final arrow leaves (row height minus its bottom margin) under the
+  // lowest block as well.
+  const blockBottomGap = SEQ.messageRowHeight - (SEQ.blockPadBottom + 12)
+  const contentBottom = blocks.reduce((bottom, b) => Math.max(bottom, b.y + b.height + blockBottomGap), messageY)
+  const diagramBottom = contentBottom + SEQ.padding
 
   // Find global X extents across actors, blocks, notes, and message labels
   let globalMinX: number = SEQ.padding // actors already start at SEQ.padding

@@ -1,5 +1,5 @@
-import type { ErDiagram, ErEntity, ErAttribute, ErRelationship, Cardinality } from './types.ts'
-import { normalizeBrTags } from '../multiline-utils.ts'
+import type { ErDiagram, ErEntity, ErAttribute, ErRelationship, Cardinality } from './types.js'
+import { normalizeBrTags } from '../multiline-utils.js'
 
 // ============================================================================
 // ER diagram parser

@@ -11,7 +11,7 @@
 // colors, and the SVG adapts. No light/dark mode detection needed.
 // ============================================================================
 
-import { escapeXml } from './multiline-utils.ts'
+import { escapeXml } from './multiline-utils.js'
 
 // ============================================================================
 // Types

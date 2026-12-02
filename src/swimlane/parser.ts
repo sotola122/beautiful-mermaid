@@ -1,4 +1,4 @@
-import { DiagramRenderError, type DiagramDiagnostic } from "../errors.ts";
+import { DiagramRenderError, type DiagramDiagnostic } from "../errors.js";
 import type {
   Lane,
   SourceSpan,
@@ -7,7 +7,7 @@ import type {
   SwimlaneEdge,
   SwimlaneNode,
   SwimlaneShape,
-} from "./types.ts";
+} from "./types.js";
 
 const ALLOWED_STYLE = new Set([
   "fill",

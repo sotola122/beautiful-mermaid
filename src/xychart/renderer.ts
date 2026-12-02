@@ -1,8 +1,8 @@
-import type { PositionedXYChart } from './types.ts'
-import type { DiagramColors } from '../theme.ts'
-import { svgOpenTag, buildStyleBlock } from '../theme.ts'
-import { TEXT_BASELINE_SHIFT, estimateTextWidth } from '../styles.ts'
-import { getSeriesColor, CHART_ACCENT_FALLBACK } from './colors.ts'
+import type { PositionedXYChart } from './types.js'
+import type { DiagramColors } from '../theme.js'
+import { svgOpenTag, buildStyleBlock } from '../theme.js'
+import { TEXT_BASELINE_SHIFT, estimateTextWidth } from '../styles.js'
+import { getSeriesColor, CHART_ACCENT_FALLBACK } from './colors.js'
 
 // ============================================================================
 // XY Chart SVG renderer

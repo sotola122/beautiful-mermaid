@@ -1,10 +1,10 @@
-import type { PositionedSequenceDiagram, PositionedActor, Lifeline, PositionedMessage, Activation, PositionedBlock, PositionedNote } from './types.ts'
-import type { DiagramColors } from '../theme.ts'
-import { svgOpenTag, buildStyleBlock } from '../theme.ts'
-import { FONT_SIZES, FONT_WEIGHTS, STROKE_WIDTHS, ARROW_HEAD, estimateTextWidth, TEXT_BASELINE_SHIFT } from '../styles.ts'
-import { renderMultilineText, escapeXml as escapeXmlUtil } from '../multiline-utils.ts'
-import { svgId } from '../shared/svg-ids.ts'
-import { LINE_HEIGHT_RATIO } from '../text-metrics.ts'
+import type { PositionedSequenceDiagram, PositionedActor, Lifeline, PositionedMessage, Activation, PositionedBlock, PositionedNote } from './types.js'
+import type { DiagramColors } from '../theme.js'
+import { svgOpenTag, buildStyleBlock } from '../theme.js'
+import { FONT_SIZES, FONT_WEIGHTS, STROKE_WIDTHS, ARROW_HEAD, estimateTextWidth, TEXT_BASELINE_SHIFT } from '../styles.js'
+import { renderMultilineText, escapeXml as escapeXmlUtil } from '../multiline-utils.js'
+import { svgId } from '../shared/svg-ids.js'
+import { LINE_HEIGHT_RATIO } from '../text-metrics.js'
 
 // ============================================================================
 // Sequence diagram SVG renderer

@@ -1,9 +1,9 @@
-import type { PositionedErDiagram, PositionedErEntity, PositionedErRelationship, ErAttribute, Cardinality } from './types.ts'
-import type { DiagramColors } from '../theme.ts'
-import { svgOpenTag, buildStyleBlock } from '../theme.ts'
-import { FONT_SIZES, FONT_WEIGHTS, STROKE_WIDTHS, estimateTextWidth, TEXT_BASELINE_SHIFT } from '../styles.ts'
-import { renderMultilineText, escapeXml as escapeXmlUtil } from '../multiline-utils.ts'
-import { measureMultilineText } from '../text-metrics.ts'
+import type { PositionedErDiagram, PositionedErEntity, PositionedErRelationship, ErAttribute, Cardinality } from './types.js'
+import type { DiagramColors } from '../theme.js'
+import { svgOpenTag, buildStyleBlock } from '../theme.js'
+import { FONT_SIZES, FONT_WEIGHTS, STROKE_WIDTHS, estimateTextWidth, TEXT_BASELINE_SHIFT } from '../styles.js'
+import { renderMultilineText, escapeXml as escapeXmlUtil } from '../multiline-utils.js'
+import { measureMultilineText } from '../text-metrics.js'
 
 // ============================================================================
 // ER diagram SVG renderer

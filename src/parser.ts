@@ -1,5 +1,5 @@
-import type { MermaidGraph, MermaidNode, MermaidEdge, MermaidSubgraph, Direction, NodeShape, EdgeStyle } from './types.ts'
-import { normalizeBrTags } from './multiline-utils.ts'
+import type { MermaidGraph, MermaidNode, MermaidEdge, MermaidSubgraph, Direction, NodeShape, EdgeStyle } from './types.js'
+import { normalizeBrTags } from './multiline-utils.js'
 
 // ============================================================================
 // Mermaid parser — flowcharts and state diagrams
@@ -409,36 +409,41 @@ const TEXT_ARROW_REGEX = /^(<)?(--|-\.|==)\s+(.+?)\s+(-->|---|\.\->|-\.\-|==>|==
 /**
  * Node shape patterns — ordered from most specific delimiters to least.
  * Multi-char delimiters must be tried before single-char to avoid false matches.
+ *
+ * Group 1 is the ID. A quoted label `"…"` (group 2) is tried first, so it may
+ * contain any bracket; otherwise group 3 is the shortest unquoted label.
  */
 const NODE_PATTERNS: Array<{ regex: RegExp; shape: NodeShape }> = [
   // Triple delimiters (must be first)
-  { regex: /^([\w-]+)\(\(\((.+?)\)\)\)/, shape: 'doublecircle' },  // A(((text)))
+  { regex: /^([\w-]+)\(\(\((?:("[^"]*")|(.+?))\)\)\)/, shape: 'doublecircle' },  // A(((text)))
 
   // Double delimiters with mixed brackets
-  { regex: /^([\w-]+)\(\[(.+?)\]\)/,     shape: 'stadium' },       // A([text])
-  { regex: /^([\w-]+)\(\((.+?)\)\)/,     shape: 'circle' },        // A((text))
-  { regex: /^([\w-]+)\[\[(.+?)\]\]/,     shape: 'subroutine' },    // A[[text]]
-  { regex: /^([\w-]+)\[\((.+?)\)\]/,     shape: 'cylinder' },      // A[(text)]
+  { regex: /^([\w-]+)\(\[(?:("[^"]*")|(.+?))\]\)/, shape: 'stadium' },    // A([text])
+  { regex: /^([\w-]+)\(\((?:("[^"]*")|(.+?))\)\)/, shape: 'circle' },     // A((text))
+  { regex: /^([\w-]+)\[\[(?:("[^"]*")|(.+?))\]\]/, shape: 'subroutine' }, // A[[text]]
+  { regex: /^([\w-]+)\[\((?:("[^"]*")|(.+?))\)\]/, shape: 'cylinder' },   // A[(text)]
 
   // Trapezoid and parallelogram variants — must come before plain [text].
-  // The label may not contain "]", so one node never swallows the next.
-  { regex: /^([\w-]+)\[\/([^\]]+?)\\\]/,  shape: 'trapezoid' },     // A[/text\]
-  { regex: /^([\w-]+)\[\\([^\]]+?)\/\]/,  shape: 'trapezoid-alt' }, // A[\text/]
-  { regex: /^([\w-]+)\[\/([^\]]+?)\/\]/,   shape: 'lean-right' },    // A[/text/]
-  { regex: /^([\w-]+)\[\\([^\]]+?)\\\]/, shape: 'lean-left' },     // A[\text\]
+  // An unquoted label may not contain "]", so one node never swallows the next.
+  { regex: /^([\w-]+)\[\/(?:("[^"]*")|([^\]]+?))\\\]/, shape: 'trapezoid' },     // A[/text\]
+  { regex: /^([\w-]+)\[\\(?:("[^"]*")|([^\]]+?))\/\]/, shape: 'trapezoid-alt' }, // A[\text/]
+  { regex: /^([\w-]+)\[\/(?:("[^"]*")|([^\]]+?))\/\]/, shape: 'lean-right' },    // A[/text/]
+  { regex: /^([\w-]+)\[\\(?:("[^"]*")|([^\]]+?))\\\]/, shape: 'lean-left' },     // A[\text\]
 
   // Asymmetric flag shape
-  { regex: /^([\w-]+)>(.+?)\]/,          shape: 'asymmetric' },    // A>text]
+  { regex: /^([\w-]+)>(?:("[^"]*")|(.+?))\]/, shape: 'asymmetric' }, // A>text]
 
   // Double curly braces (hexagon) — must come before single {text}
-  { regex: /^([\w-]+)\{\{(.+?)\}\}/,     shape: 'hexagon' },       // A{{text}}
+  { regex: /^([\w-]+)\{\{(?:("[^"]*")|(.+?))\}\}/, shape: 'hexagon' }, // A{{text}}
 
   // Single-char delimiters (last — most common, least specific).
-  // A quoted label runs to the closing quote, so it may contain "]".
-  { regex: /^([\w-]+)\[(".*?"(?=\])|.+?)\]/, shape: 'rectangle' },     // A[text]
-  { regex: /^([\w-]+)\((.+?)\)/,         shape: 'rounded' },       // A(text)
-  { regex: /^([\w-]+)\{(.+?)\}/,         shape: 'diamond' },       // A{text}
+  { regex: /^([\w-]+)\[(?:("[^"]*")|(.+?))\]/, shape: 'rectangle' }, // A[text]
+  { regex: /^([\w-]+)\((?:("[^"]*")|(.+?))\)/, shape: 'rounded' },   // A(text)
+  { regex: /^([\w-]+)\{(?:("[^"]*")|(.+?))\}/, shape: 'diamond' },   // A{text}
 ]
+
+/** A link followed by a bracketed node (`--> B[`, `-- yes --> B(`, `==>|x| B{`). */
+const LINK_TO_NODE = /(?:--|==|-\.)[-.=>ox]*\s*(?:\|[^|]*\|\s*)?[\w-]+[[({]/
 
 /** Regex for a bare node reference (just an ID, no shape brackets) */
 const BARE_NODE_REGEX = /^([\w-]+)/
@@ -575,13 +580,14 @@ function consumeNode(
     const match = text.match(regex)
     if (match) {
       id = match[1]!
-      const raw = match[2]!
-      // An unquoted label containing another opening bracket means a node was
-      // left unclosed (`A[start --> B[end]`); Mermaid rejects it too.
-      if (!raw.startsWith('"') && /[[({]/.test(raw)) {
-        throw new Error(`Malformed node "${match[0]}": unclosed bracket or unquoted bracket in label (line: ${text.trim()})`)
+      const [, , quoted, unquoted] = match
+      // An unquoted label that runs over a link into another bracketed node
+      // means a node was left unclosed (`A[start --> B[end]`); Mermaid rejects it too.
+      // Brackets alone stay label text (`A[O(n)]`, `A[Start (main)]`).
+      if (unquoted !== undefined && LINK_TO_NODE.test(unquoted)) {
+        throw new Error(`Malformed node "${match[0]}": unclosed bracket (line: ${text.trim()})`)
       }
-      const label = normalizeBrTags(raw)
+      const label = normalizeBrTags((quoted ?? unquoted)!)
       registerNode(graph, subgraphStack, { id, label, shape })
       remaining = text.slice(match[0].length)
       break

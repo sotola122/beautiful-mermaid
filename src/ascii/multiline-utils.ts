@@ -6,8 +6,8 @@
 // centered rendering across all diagram types.
 // ============================================================================
 
-import type { Canvas } from './types.ts'
-import { drawText } from './canvas.ts'
+import type { Canvas } from './types.js'
+import { drawText } from './canvas.js'
 
 /**
  * Split a label into lines.

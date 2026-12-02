@@ -6,8 +6,8 @@
 // paths between nodes on the grid. Prefers straight lines over zigzags.
 // ============================================================================
 
-import type { GridCoord, AsciiNode } from './types.ts'
-import { gridKey, gridCoordEquals } from './types.ts'
+import type { GridCoord, AsciiNode } from './types.js'
+import { gridKey, gridCoordEquals } from './types.js'
 
 // ============================================================================
 // Priority queue (min-heap) for A* open set

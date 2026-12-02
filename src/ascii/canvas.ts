@@ -6,8 +6,8 @@
 // canvas[x][y] gives the character at column x, row y.
 // ============================================================================
 
-import type { Canvas, DrawingCoord, RoleCanvas, CharRole, AsciiTheme, ColorMode } from './types.ts'
-import { colorizeLine, DEFAULT_ASCII_THEME } from './ansi.ts'
+import type { Canvas, DrawingCoord, RoleCanvas, CharRole, AsciiTheme, ColorMode } from './types.js'
+import { colorizeLine, DEFAULT_ASCII_THEME } from './ansi.js'
 
 /**
  * Create a blank canvas filled with spaces.

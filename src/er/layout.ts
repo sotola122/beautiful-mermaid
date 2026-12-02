@@ -7,11 +7,11 @@
  */
 
 import type { ElkNode, ElkExtendedEdge } from 'elkjs'
-import type { ErDiagram, ErEntity, PositionedErDiagram, PositionedErEntity, PositionedErRelationship } from './types.ts'
-import type { RenderOptions, Point } from '../types.ts'
-import { estimateTextWidth, estimateMonoTextWidth, FONT_SIZES, FONT_WEIGHTS } from '../styles.ts'
-import { measureMultilineText } from '../text-metrics.ts'
-import { elkLayoutSync } from '../elk-instance.ts'
+import type { ErDiagram, ErEntity, PositionedErDiagram, PositionedErEntity, PositionedErRelationship } from './types.js'
+import type { RenderOptions, Point } from '../types.js'
+import { estimateTextWidth, estimateMonoTextWidth, FONT_SIZES, FONT_WEIGHTS } from '../styles.js'
+import { measureMultilineText } from '../text-metrics.js'
+import { elkLayoutSync } from '../elk-instance.js'
 
 /** Layout constants for ER diagrams */
 const ER = {

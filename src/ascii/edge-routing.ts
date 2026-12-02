@@ -6,13 +6,13 @@
 // and dual-path comparison for optimal edge routing.
 // ============================================================================
 
-import type { GridCoord, Direction, AsciiEdge, AsciiGraph } from './types.ts'
+import type { GridCoord, Direction, AsciiEdge, AsciiGraph } from './types.js'
 import {
   Up, Down, Left, Right, UpperRight, UpperLeft, LowerRight, LowerLeft, Middle,
   gridCoordDirection,
-} from './types.ts'
-import { getPath, mergePath } from './pathfinder.ts'
-import { getEffectiveDirection, getNodeSubgraph } from './grid.ts'
+} from './types.js'
+import { getPath, mergePath } from './pathfinder.js'
+import { getEffectiveDirection, getNodeSubgraph } from './grid.js'
 
 // ============================================================================
 // Direction utilities

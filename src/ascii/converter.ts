@@ -6,12 +6,12 @@
 // for ASCII rendering — we reuse parseMermaid() and convert its output.
 // ============================================================================
 
-import type { MermaidGraph, MermaidSubgraph } from '../types.ts'
+import type { MermaidGraph, MermaidSubgraph } from '../types.js'
 import type {
   AsciiGraph, AsciiNode, AsciiEdge, AsciiSubgraph, AsciiConfig,
-} from './types.ts'
-import { EMPTY_STYLE } from './types.ts'
-import { mkCanvas, mkRoleCanvas } from './canvas.ts'
+} from './types.js'
+import { EMPTY_STYLE } from './types.js'
+import { mkCanvas, mkRoleCanvas } from './canvas.js'
 
 /**
  * Convert a parsed MermaidGraph into an AsciiGraph ready for grid layout.

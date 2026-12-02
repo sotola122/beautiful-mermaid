@@ -6,7 +6,7 @@
 // to indicate shape type. This eliminates diagonal characters while keeping
 // shapes visually distinguishable.
 
-import type { AsciiNodeShape } from '../types.ts'
+import type { AsciiNodeShape } from '../types.js'
 
 /**
  * Corner characters for a shape in both Unicode and ASCII modes.

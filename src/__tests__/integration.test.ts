@@ -201,6 +201,32 @@ describe('renderMermaidSVG – Batch 2 shapes', () => {
     expect(svg).toContain('>Wider Bottom</text>')
     expect(svg).toContain('>Wider Top</text>')
   })
+
+  it('LR edges end on the painted parallelogram, at the same point for either lean', () => {
+    const toPoints = (attr: string) => attr.split(' ').map((p) => {
+      const [x, y] = p.split(',').map(Number)
+      return { x: x!, y: y! }
+    })
+    // x where the polygon side p→q crosses height y
+    const sideX = (p: { x: number; y: number }, q: { x: number; y: number }, y: number) =>
+      p.x + ((y - p.y) / (q.y - p.y)) * (q.x - p.x)
+
+    const endpoints = (node: string) => {
+      const svg = renderMermaidSVG(`graph LR\n  A --> B${node} --> C`)
+      const [tl, tr, br, bl] = toPoints(/data-id="B"[^>]*>\s*<polygon points="([^"]+)"/.exec(svg)![1]!)
+      const incoming = toPoints(/<polyline[^>]*data-from="A"[^>]*points="([^"]+)"/.exec(svg)![1]!)
+      const start = toPoints(/<polyline[^>]*data-from="B"[^>]*points="([^"]+)"/.exec(svg)![1]!)[0]!
+      const end = incoming.at(-1)!
+
+      expect(end.y).toBe(incoming.at(-2)!.y)
+      expect(end.x).toBeCloseTo(sideX(tl!, bl!, end.y), 6)
+      expect(end.x).toBeGreaterThan(Math.min(tl!.x, bl!.x))
+      expect(start.x).toBeCloseTo(sideX(tr!, br!, start.y), 6)
+      expect(start.x).toBeLessThan(Math.max(tr!.x, br!.x))
+      return { end, start }
+    }
+    expect(endpoints('[\\input\\]')).toEqual(endpoints('[/input/]'))
+  })
 })
 
 describe('renderMermaidSVG – Batch 2 edge features', () => {

@@ -2,17 +2,17 @@
 // Shape registry — pluggable ASCII shape renderers
 // ============================================================================
 
-import type { AsciiNodeShape, Canvas, DrawingCoord, Direction } from '../types.ts'
-import type { ShapeRenderer, ShapeDimensions, ShapeRenderOptions, ShapeRegistry } from './types.ts'
+import type { AsciiNodeShape, Canvas, DrawingCoord, Direction } from '../types.js'
+import type { ShapeRenderer, ShapeDimensions, ShapeRenderOptions, ShapeRegistry } from './types.js'
 
 // Import all shape renderers
-import { rectangleRenderer } from './rectangle.ts'
-import { diamondRenderer } from './diamond.ts'
-import { circleRenderer } from './circle.ts'
-import { stateStartRenderer, stateEndRenderer } from './state.ts'
-import { roundedRenderer } from './rounded.ts'
-import { stadiumRenderer } from './stadium.ts'
-import { hexagonRenderer } from './hexagon.ts'
+import { rectangleRenderer } from './rectangle.js'
+import { diamondRenderer } from './diamond.js'
+import { circleRenderer } from './circle.js'
+import { stateStartRenderer, stateEndRenderer } from './state.js'
+import { roundedRenderer } from './rounded.js'
+import { stadiumRenderer } from './stadium.js'
+import { hexagonRenderer } from './hexagon.js'
 import {
   subroutineRenderer,
   doublecircleRenderer,
@@ -22,7 +22,7 @@ import {
   trapezoidAltRenderer,
   leanRightRenderer,
   leanLeftRenderer,
-} from './special.ts'
+} from './special.js'
 
 // Re-export types
 export type { ShapeRenderer, ShapeDimensions, ShapeRenderOptions, ShapeRegistry }

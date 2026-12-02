@@ -1,8 +1,8 @@
-import { detectExtendedKind } from "../detect.ts";
-import type { RegisteredDiagram } from "../diagram-registry.ts";
-import { parseSwimlane } from "./parser.ts";
-import { layoutSwimlane } from "./layout.ts";
-import { renderSwimlaneSVG } from "./render-entry.ts";
+import { detectExtendedKind } from "../detect.js";
+import type { RegisteredDiagram } from "../diagram-registry.js";
+import { parseSwimlane } from "./parser.js";
+import { layoutSwimlane } from "./layout.js";
+import { renderSwimlaneSVG } from "./render-entry.js";
 
 export const swimlaneDiagramModule: RegisteredDiagram = {
   id: "swimlane",

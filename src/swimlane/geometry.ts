@@ -1,5 +1,5 @@
 /** Planar helpers shared by swimlane layout, port placement, routing and labels. */
-import type { Box } from "./types.ts";
+import type { Box } from "./types.js";
 
 export type Point = { x: number; y: number };
 

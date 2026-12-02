@@ -6,9 +6,9 @@
 // for browser rendering.
 // ============================================================================
 
-import type { CharRole, AsciiTheme, ColorMode } from './types.ts'
-import type { DiagramColors } from '../theme.ts'
-import { MIX } from '../theme.ts'
+import type { CharRole, AsciiTheme, ColorMode } from './types.js'
+import type { DiagramColors } from '../theme.js'
+import { MIX } from '../theme.js'
 
 declare const document: unknown
 

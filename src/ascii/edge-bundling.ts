@@ -13,10 +13,10 @@
 
 import type {
   AsciiGraph, AsciiNode, AsciiEdge, EdgeBundle, GridCoord, Direction,
-} from './types.ts'
-import { Up, Down, Left, Right, Middle, gridKey, gridCoordEquals } from './types.ts'
-import { getPath, mergePath } from './pathfinder.ts'
-import { getNodeSubgraph } from './grid.ts'
+} from './types.js'
+import { Up, Down, Left, Right, Middle, gridKey, gridCoordEquals } from './types.js'
+import { getPath, mergePath } from './pathfinder.js'
+import { getNodeSubgraph } from './grid.js'
 
 // ============================================================================
 // Bundle analysis

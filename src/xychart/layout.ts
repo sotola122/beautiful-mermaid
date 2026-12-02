@@ -1,9 +1,9 @@
 import type {
   XYChart, PositionedXYChart, PositionedAxis, AxisTick,
   PositionedBar, PositionedLine, GridLine, PlotArea, LegendItem,
-} from './types.ts'
-import type { RenderOptions } from '../types.ts'
-import { estimateTextWidth } from '../styles.ts'
+} from './types.js'
+import type { RenderOptions } from '../types.js'
+import { estimateTextWidth } from '../styles.js'
 
 // ============================================================================
 // XY Chart layout engine

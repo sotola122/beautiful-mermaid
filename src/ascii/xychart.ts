@@ -11,11 +11,11 @@
 // Multi-series support: each series gets a distinct color from a palette.
 // ============================================================================
 
-import { parseXYChart } from '../xychart/parser.ts'
-import type { XYChart } from '../xychart/types.ts'
-import type { AsciiConfig, AsciiTheme, ColorMode, CharRole, Canvas, RoleCanvas } from './types.ts'
-import { colorizeText } from './ansi.ts'
-import { getSeriesColor, CHART_ACCENT_FALLBACK } from '../xychart/colors.ts'
+import { parseXYChart } from '../xychart/parser.js'
+import type { XYChart } from '../xychart/types.js'
+import type { AsciiConfig, AsciiTheme, ColorMode, CharRole, Canvas, RoleCanvas } from './types.js'
+import { colorizeText } from './ansi.js'
+import { getSeriesColor, CHART_ACCENT_FALLBACK } from '../xychart/colors.js'
 
 // ============================================================================
 // Constants

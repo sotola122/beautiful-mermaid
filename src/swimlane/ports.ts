@@ -1,6 +1,6 @@
 /** Node faces and attachment points for swimlane edges. */
-import type { Box, PositionedNode, SwimlaneLayout, SwimlaneSide } from "./types.ts";
-import { CLEAR, ENDPOINT_PAD, clamp, type Point } from "./geometry.ts";
+import type { Box, PositionedNode, SwimlaneLayout, SwimlaneSide } from "./types.js";
+import { CLEAR, ENDPOINT_PAD, clamp, type Point } from "./geometry.js";
 
 type Side = SwimlaneSide;
 

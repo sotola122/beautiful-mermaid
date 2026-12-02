@@ -169,5 +169,5 @@ export interface RenderOptions {
    */
   idPrefix?: string
   /** Optional swimlane chrome colors. */
-  swimlane?: import("./theme.ts").SwimlaneTheme
+  swimlane?: import("./theme.js").SwimlaneTheme
 }

@@ -1,8 +1,8 @@
 /** Edge label placement next to a routed swimlane edge. */
-import { FONT_SIZES } from "../styles.ts";
-import { measureMultilineText } from "../text-metrics.ts";
-import type { Box } from "./types.ts";
-import { inflate, overlapArea, segmentBox, type Point } from "./geometry.ts";
+import { FONT_SIZES } from "../styles.js";
+import { measureMultilineText } from "../text-metrics.js";
+import type { Box } from "./types.js";
+import { inflate, overlapArea, segmentBox, type Point } from "./geometry.js";
 
 /** Gap kept between an edge label and the stroke of another edge. */
 const LABEL_EDGE_CLEARANCE = 2;

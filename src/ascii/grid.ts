@@ -9,14 +9,14 @@
 
 import type {
   GridCoord, DrawingCoord, Direction, AsciiGraph, AsciiNode, AsciiSubgraph,
-} from './types.ts'
-import { gridKey } from './types.ts'
-import { mkCanvas, setCanvasSizeToGrid, setRoleCanvasSizeToGrid } from './canvas.ts'
-import { determinePath, determineLabelLine } from './edge-routing.ts'
-import { analyzeEdgeBundles, processBundles } from './edge-bundling.ts'
-import { drawBox } from './draw.ts'
-import { maxLineWidth, lineCount } from './multiline-utils.ts'
-import { getShapeDimensions } from './shapes/index.ts'
+} from './types.js'
+import { gridKey } from './types.js'
+import { mkCanvas, setCanvasSizeToGrid, setRoleCanvasSizeToGrid } from './canvas.js'
+import { determinePath, determineLabelLine } from './edge-routing.js'
+import { analyzeEdgeBundles, processBundles } from './edge-bundling.js'
+import { drawBox } from './draw.js'
+import { maxLineWidth, lineCount } from './multiline-utils.js'
+import { getShapeDimensions } from './shapes/index.js'
 
 // ============================================================================
 // Grid coordinate → drawing coordinate conversion

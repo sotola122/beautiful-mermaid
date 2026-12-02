@@ -1,8 +1,8 @@
 import type { ElkExtendedEdge, ElkNode } from "elkjs";
-import { elkLayoutSync } from "../elk-instance.ts";
-import { FONT_SIZES, FONT_WEIGHTS, NODE_PADDING } from "../styles.ts";
-import { measureMultilineText, withFontMetrics } from "../text-metrics.ts";
-import type { RenderOptions } from "../types.ts";
+import { elkLayoutSync } from "../elk-instance.js";
+import { FONT_SIZES, FONT_WEIGHTS, NODE_PADDING } from "../styles.js";
+import { measureMultilineText, withFontMetrics } from "../text-metrics.js";
+import type { RenderOptions } from "../types.js";
 import type {
   Box,
   PlannedEdgeRoute,
@@ -14,11 +14,11 @@ import type {
   SwimlaneLayout,
   SwimlaneNode,
   SwimlaneSide,
-} from "./types.ts";
-import { collapse, round, roundPoint } from "./geometry.ts";
-import { flowSides, projectPort } from "./ports.ts";
-import { routeEdges, routingError } from "./routing.ts";
-import { edgeLabelBounds } from "./renderer.ts";
+} from "./types.js";
+import { collapse, round, roundPoint } from "./geometry.js";
+import { flowSides, projectPort } from "./ports.js";
+import { routeEdges, routingError } from "./routing.js";
+import { edgeLabelBounds } from "./renderer.js";
 
 export const SWL_LAYOUT = {
   headerH: 36,

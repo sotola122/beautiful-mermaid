@@ -682,6 +682,38 @@ describe('parseMermaid – edge cases', () => {
     expect(ids[0]).toBe('Z')
     expect(ids[1]).toBe('A')
   })
+
+  it('quoted labels may contain brackets in every shape', () => {
+    const g = parseMermaid([
+      'graph TD',
+      '  A[/"buf[0]"\\] --> B',
+      '  C[\\"a]b"\\] --> D("f(x)")',
+      '  E{"x{y}"} --> F[["[[n]]"]]',
+    ].join('\n'))
+    expect([...g.nodes.values()].map((n) => [n.id, n.label, n.shape])).toEqual([
+      ['A', 'buf[0]', 'trapezoid'],
+      ['B', 'B', 'rectangle'],
+      ['C', 'a]b', 'lean-left'],
+      ['D', 'f(x)', 'rounded'],
+      ['E', 'x{y}', 'diamond'],
+      ['F', '[[n]]', 'subroutine'],
+    ])
+    expect(g.edges.map((e) => [e.source, e.target])).toEqual([['A', 'B'], ['C', 'D'], ['E', 'F']])
+  })
+
+  it('unquoted labels keep brackets that do not open another node', () => {
+    const g = parseMermaid('graph TD\n  A[O(n)] --> B[Start (main)]\n  C(call())')
+    expect(g.nodes.get('A')!.label).toBe('O(n)')
+    expect(g.nodes.get('B')!.label).toBe('Start (main)')
+    expect(g.nodes.get('C')!.shape).toBe('rounded')
+    expect(g.edges.map((e) => [e.source, e.target])).toEqual([['A', 'B']])
+  })
+
+  it('an unquoted label running into the next node is a parse error', () => {
+    expect(() => parseMermaid('graph TD\n  A[start --> B[end]')).toThrow(/Malformed node/)
+    expect(() => parseMermaid('graph TD\n  A["x" --> B["y"]')).toThrow(/Malformed node/)
+    expect(() => parseMermaid('graph TD\n  A(go -->|yes| B{ok})')).toThrow(/Malformed node/)
+  })
 })
 
 // ============================================================================

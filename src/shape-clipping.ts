@@ -9,7 +9,7 @@
  * boundaries after ELK layout is complete.
  */
 
-import type { Point, PositionedNode } from './types.ts'
+import type { Point, PositionedNode } from './types.js'
 
 /**
  * Clip an edge endpoint to the actual shape boundary of a node.
@@ -26,24 +26,72 @@ export function clipEdgeToShape(
 ): Point[] {
   if (points.length < 2) return points
 
-  // Only clip non-rectangular shapes
-  if (node.shape === 'rectangle' || node.shape === 'rounded' || node.shape === 'stadium') {
+  const end = isStart ? 0 : points.length - 1
+  const endpoint = points[end]!
+  const adjacent = points[isStart ? 1 : end - 1]!
+
+  let clipped: Point
+  if (node.shape === 'diamond') {
+    clipped = clipToDiamond(endpoint, adjacent, node)
+  } else if (node.shape === 'lean-right' || node.shape === 'lean-left') {
+    const lean = node.shape === 'lean-right' ? 1 : -1
+    clipped = clipToPolygon(endpoint, adjacent, parallelogramPoints(node.x, node.y, node.width, node.height, lean))
+  } else {
+    // Future: add clipping for hexagon, circle, etc.
     return points
   }
+  if (clipped.x === endpoint.x && clipped.y === endpoint.y) return points
 
+  // Copy instead of writing into `points`: bundled edges may share them.
   const result = [...points]
-
-  if (node.shape === 'diamond') {
-    if (isStart) {
-      result[0] = clipToDiamond(points[0]!, points[1]!, node)
-    } else {
-      const lastIdx = points.length - 1
-      result[lastIdx] = clipToDiamond(points[lastIdx]!, points[lastIdx - 1]!, node)
-    }
-  }
-  // Future: add clipping for hexagon, circle, etc.
-
+  result[end] = clipped
   return result
+}
+
+/**
+ * Outline of a parallelogram node as painted: [/text/] (lean = 1, top shifted
+ * right) or [\text\] (lean = -1). Order: top-left, top-right, bottom-right, bottom-left.
+ */
+export function parallelogramPoints(x: number, y: number, w: number, h: number, lean: 1 | -1): Point[] {
+  const inset = w * 0.15
+  const top = lean === 1 ? [x + inset, x + w] : [x, x + w - inset]
+  const bottom = lean === 1 ? [x, x + w - inset] : [x + inset, x + w]
+  return [
+    { x: top[0]!, y },
+    { x: top[1]!, y },
+    { x: bottom[1]!, y: y + h },
+    { x: bottom[0]!, y: y + h },
+  ]
+}
+
+/**
+ * Move an endpoint along its final segment (extended into the node) to the
+ * first point where it meets the polygon outline. Returns `endpoint` itself
+ * when the extended segment misses the polygon.
+ */
+function clipToPolygon(endpoint: Point, adjacent: Point, polygon: Point[]): Point {
+  const dx = endpoint.x - adjacent.x
+  const dy = endpoint.y - adjacent.y
+  let bestT = Infinity
+  let best = endpoint
+  for (let i = 0; i < polygon.length; i++) {
+    const a = polygon[i]!
+    const b = polygon[(i + 1) % polygon.length]!
+    const ex = b.x - a.x
+    const ey = b.y - a.y
+    const denom = dx * ey - dy * ex
+    if (Math.abs(denom) < 1e-9) continue
+    // Solve adjacent + t·d = a + s·e
+    const wx = a.x - adjacent.x
+    const wy = a.y - adjacent.y
+    const t = (wx * ey - wy * ex) / denom
+    const s = (wx * dy - wy * dx) / denom
+    if (t < 0 || s < 0 || s > 1 || t >= bestT) continue
+    bestT = t
+    // Keep axis-aligned segments exactly axis-aligned.
+    best = { x: dx === 0 ? endpoint.x : a.x + s * ex, y: dy === 0 ? endpoint.y : a.y + s * ey }
+  }
+  return best
 }
 
 /**

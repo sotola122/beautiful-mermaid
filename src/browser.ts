@@ -7,10 +7,10 @@
 // Bundled via `Bun.build({ target: 'browser' })` in index.ts.
 // ============================================================================
 
-import { renderMermaidSVGAsync } from './index.ts'
-import { renderMermaidASCII, diagramColorsToAsciiTheme } from './ascii/index.ts'
-import { THEMES } from './theme.ts'
-import { getSeriesColor, CHART_ACCENT_FALLBACK } from './xychart/colors.ts'
+import { renderMermaidSVGAsync } from './index.js'
+import { renderMermaidASCII, diagramColorsToAsciiTheme } from './ascii/index.js'
+import { THEMES } from './theme.js'
+import { getSeriesColor, CHART_ACCENT_FALLBACK } from './xychart/colors.js'
 
 declare const window: unknown
 

@@ -1,10 +1,10 @@
-import type { PositionedClassDiagram, PositionedClassNode, PositionedClassRelationship, ClassMember, RelationshipType } from './types.ts'
-import type { DiagramColors } from '../theme.ts'
-import { svgOpenTag, buildStyleBlock } from '../theme.ts'
-import { FONT_SIZES, FONT_WEIGHTS, STROKE_WIDTHS, estimateTextWidth, TEXT_BASELINE_SHIFT } from '../styles.ts'
-import { CLS } from './layout.ts'
-import { renderMultilineText, escapeXml as escapeXmlUtil } from '../multiline-utils.ts'
-import { svgId } from '../shared/svg-ids.ts'
+import type { PositionedClassDiagram, PositionedClassNode, PositionedClassRelationship, ClassMember, RelationshipType } from './types.js'
+import type { DiagramColors } from '../theme.js'
+import { svgOpenTag, buildStyleBlock } from '../theme.js'
+import { FONT_SIZES, FONT_WEIGHTS, STROKE_WIDTHS, estimateTextWidth, TEXT_BASELINE_SHIFT } from '../styles.js'
+import { CLS } from './layout.js'
+import { renderMultilineText, escapeXml as escapeXmlUtil } from '../multiline-utils.js'
+import { svgId } from '../shared/svg-ids.js'
 
 // ============================================================================
 // Class diagram SVG renderer

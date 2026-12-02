@@ -2,11 +2,11 @@
 // State pseudo-state renderers — UML start and end states
 // ============================================================================
 
-import type { Canvas, DrawingCoord, Direction } from '../types.ts'
-import { Up, Down, Left, Right, UpperLeft, UpperRight, LowerLeft, LowerRight } from '../types.ts'
-import { mkCanvas } from '../canvas.ts'
-import type { ShapeRenderer, ShapeDimensions, ShapeRenderOptions } from './types.ts'
-import { dirEquals } from '../edge-routing.ts'
+import type { Canvas, DrawingCoord, Direction } from '../types.js'
+import { Up, Down, Left, Right, UpperLeft, UpperRight, LowerLeft, LowerRight } from '../types.js'
+import { mkCanvas } from '../canvas.js'
+import type { ShapeRenderer, ShapeDimensions, ShapeRenderOptions } from './types.js'
+import { dirEquals } from '../edge-routing.js'
 
 /**
  * State start pseudo-state renderer — filled circle in rounded box.

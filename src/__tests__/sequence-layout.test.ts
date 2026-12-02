@@ -8,7 +8,7 @@
 import { describe, it, expect } from 'bun:test'
 import { parseSequenceDiagram } from '../sequence/parser.ts'
 import { layoutSequenceDiagram } from '../sequence/layout.ts'
-import { measureTextWidth } from '../text-metrics.ts'
+import { LINE_HEIGHT_RATIO, measureTextWidth } from '../text-metrics.ts'
 import { FONT_SIZES, FONT_WEIGHTS } from '../styles.ts'
 
 /** Helper: parse and layout a sequence diagram from source lines */
@@ -789,5 +789,120 @@ describe('sequence layout – horizontal bounds include painted labels', () => {
       expect(midX - width / 2).toBeGreaterThanOrEqual(-0.5)
       expect(midX + width / 2).toBeLessThanOrEqual(result.width + 0.5)
     }
+  })
+})
+
+describe('sequence layout – block nesting and vertical extents', () => {
+  const TAB_HEIGHT = 18 // renderer header tab height
+  const lineHeight = FONT_SIZES.edgeLabel * LINE_HEIGHT_RATIO
+  const bottomOf = (b: { y: number; height: number }) => b.y + b.height
+
+  it('adjacent single-message blocks are siblings, not nested', () => {
+    const result = layout(`sequenceDiagram
+      loop First
+        A->>B: one
+      end
+      loop Second
+        B->>A: two
+      end`)
+    const [first, second] = result.blocks
+    expect(second!.x).toBe(first!.x)
+    expect(second!.width).toBe(first!.width)
+    expect(second!.y).toBeGreaterThan(bottomOf(first!))
+    expect(second!.y).toBe(result.messages[1]!.y - 40)
+  })
+
+  it('a single-message block nested in another stacks its tab inside the outer one', () => {
+    const result = layout(`sequenceDiagram
+      loop Outer
+        opt Inner
+          A->>B: one
+        end
+      end`)
+    const inner = result.blocks.find(b => b.type === 'opt')!
+    const outer = result.blocks.find(b => b.type === 'loop')!
+    expect(outer.y + TAB_HEIGHT).toBeLessThanOrEqual(inner.y)
+    expect(outer.x).toBeLessThan(inner.x)
+    expect(bottomOf(outer)).toBeGreaterThan(bottomOf(inner))
+  })
+
+  it('consecutive sibling blocks inside an outer block share one nesting level', () => {
+    const result = layout(`sequenceDiagram
+      loop Outer
+        opt First
+          A->>B: one
+        end
+        opt Second
+          B->>A: two
+        end
+      end`)
+    const [first, second, outer] = result.blocks
+    expect(second!.x).toBe(first!.x)
+    expect(second!.width).toBe(first!.width)
+    expect(second!.y).toBeGreaterThan(bottomOf(first!))
+    expect(outer!.y + TAB_HEIGHT).toBeLessThanOrEqual(first!.y)
+    expect(outer!.x).toBe(first!.x - 10)
+  })
+
+  it('a multi-line first message keeps its label below every stacked header tab', () => {
+    const result = layout(`sequenceDiagram
+      A->>B: Before
+      loop Outer
+        opt Inner
+          A->>B: line one<br>line two<br>line three
+        end
+      end`)
+    const msg = result.messages[1]!
+    // The label's last line is centred at msg.y - 10; earlier lines stack above it.
+    const labelTop = msg.y - 10 - 2 * lineHeight - lineHeight / 2
+    const inner = result.blocks.find(b => b.type === 'opt')!
+    const outer = result.blocks.find(b => b.type === 'loop')!
+    expect(inner.y + TAB_HEIGHT).toBeLessThan(labelTop)
+    expect(outer.y + TAB_HEIGHT).toBeLessThanOrEqual(inner.y)
+    expect(outer.y).toBeGreaterThan(result.messages[0]!.y)
+  })
+
+  it('a tall self-message label opening a block stays below its header tab', () => {
+    const result = layout(`sequenceDiagram
+      A->>B: Before
+      loop Retry
+        A->>A: 1<br>2<br>3<br>4<br>5<br>6
+      end`)
+    const msg = result.messages[1]!
+    // Self-message labels are centred beside the loop at msg.y + 10.
+    const labelTop = msg.y + 10 - (6 * lineHeight) / 2
+    const block = result.blocks[0]!
+    expect(block.y + TAB_HEIGHT).toBeLessThan(labelTop)
+    expect(block.y).toBeGreaterThan(result.messages[0]!.y)
+  })
+
+  it('blocks nested deeply around the final arrow stay inside the viewport with normal whitespace', () => {
+    const single = layout(`sequenceDiagram
+      loop L1
+        A->>B: last
+      end`)
+    const normalGap = single.height - bottomOf(single.blocks[0]!)
+
+    const nested = layout(`sequenceDiagram
+      loop L1
+        loop L2
+          loop L3
+            loop L4
+              loop L5
+                loop L6
+                  loop L7
+                    loop L8
+                      A->>B: last
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end`)
+    const lowest = Math.max(...nested.blocks.map(bottomOf))
+    expect(nested.height - lowest).toBe(normalGap)
+    for (const lifeline of nested.lifelines) expect(lifeline.bottomY).toBeGreaterThanOrEqual(lowest)
   })
 })

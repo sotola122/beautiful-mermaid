@@ -1,10 +1,11 @@
-import type { PositionedGraph, PositionedNode, PositionedEdge, PositionedGroup, Point } from './types.ts'
-import type { DiagramColors } from './theme.ts'
-import { svgOpenTag, buildStyleBlock } from './theme.ts'
-import { FONT_SIZES, FONT_WEIGHTS, STROKE_WIDTHS, ARROW_HEAD, estimateTextWidth, TEXT_BASELINE_SHIFT } from './styles.ts'
-import { measureMultilineText } from './text-metrics.ts'
-import { renderMultilineText, renderMultilineTextWithBackground, escapeXml } from './multiline-utils.ts'
-import { svgId } from './shared/svg-ids.ts'
+import type { PositionedGraph, PositionedNode, PositionedEdge, PositionedGroup, Point } from './types.js'
+import type { DiagramColors } from './theme.js'
+import { svgOpenTag, buildStyleBlock } from './theme.js'
+import { FONT_SIZES, FONT_WEIGHTS, STROKE_WIDTHS, ARROW_HEAD, estimateTextWidth, TEXT_BASELINE_SHIFT } from './styles.js'
+import { measureMultilineText } from './text-metrics.js'
+import { renderMultilineText, renderMultilineTextWithBackground, escapeXml, replaceNonXmlChars } from './multiline-utils.js'
+import { parallelogramPoints } from './shape-clipping.js'
+import { svgId } from './shared/svg-ids.js'
 
 // ============================================================================
 // SVG renderer — converts a PositionedGraph into an SVG string.
@@ -546,18 +547,9 @@ function renderTrapezoidAlt(x: number, y: number, w: number, h: number, fill: st
   return `<polygon points="${points}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" />`
 }
 
-/** Parallelogram [/text/] (lean = 1, top shifted right) or [\text\] (lean = -1). */
+/** Parallelogram [/text/] (lean = 1) or [\text\] (lean = -1); edges clip to the same outline. */
 function renderParallelogram(x: number, y: number, w: number, h: number, fill: string, stroke: string, sw: string, lean: 1 | -1): string {
-  const inset = w * 0.15
-  const top = lean === 1 ? [x + inset, x + w] : [x, x + w - inset]
-  const bottom = lean === 1 ? [x, x + w - inset] : [x + inset, x + w]
-  const points = [
-    `${top[0]},${y}`,
-    `${top[1]},${y}`,
-    `${bottom[1]},${y + h}`,
-    `${bottom[0]},${y + h}`,
-  ].join(' ')
-
+  const points = pointsToPolylinePath(parallelogramPoints(x, y, w, h, lean))
   return `<polygon points="${points}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" />`
 }
 
@@ -618,7 +610,7 @@ function renderNodeLabel(node: PositionedNode, font: string): string {
  * Escapes quotes and ampersands to prevent attribute injection.
  */
 function escapeAttr(value: string): string {
-  return value
+  return replaceNonXmlChars(value)
     .replace(/&/g, '&amp;')
     .replace(/"/g, '&quot;')
     .replace(/</g, '&lt;')
