@@ -601,10 +601,15 @@ function consumeNode(
     const bareMatch = text.match(BARE_NODE_REGEX)
     if (bareMatch) {
       id = bareMatch[1]!
+      remaining = text.slice(bareMatch[0].length)
+      // No shape pattern matched, so a shape opener right after the ID has no
+      // closer on the line (`A[unclosed --> B`). (`A-->B` leaves `>` after `A--`.)
+      if (/^[[({]/.test(remaining) || (remaining.startsWith('>') && !id.endsWith('-'))) {
+        throw new Error(`Malformed node "${id}${remaining[0]}": unclosed bracket (line: ${text.trim()})`)
+      }
       if (!graph.nodes.has(id)) {
         registerNode(graph, subgraphStack, { id, label: id, shape: 'rectangle' })
       }
-      remaining = text.slice(bareMatch[0].length)
     }
   }
 

@@ -714,6 +714,17 @@ describe('parseMermaid – edge cases', () => {
     expect(() => parseMermaid('graph TD\n  A["x" --> B["y"]')).toThrow(/Malformed node/)
     expect(() => parseMermaid('graph TD\n  A(go -->|yes| B{ok})')).toThrow(/Malformed node/)
   })
+
+  it('a node opener with no closer anywhere on the line is a parse error', () => {
+    expect(() => parseMermaid('flowchart LR\n  A[unclosed --> B')).toThrow('Malformed node "A[": unclosed bracket (line: A[unclosed --> B)')
+    for (const line of ['A --> B(open', 'A --> B{open', 'A --> B>open', 'A --> B[/open/']) {
+      expect(() => parseMermaid(`graph TD\n  ${line}`)).toThrow(/Malformed node "B.": unclosed bracket/)
+    }
+    // The guard does not fire on a link after a bare ID, including `-->` with no spaces
+    expect(() => parseMermaid('graph TD\n  A-->B')).not.toThrow()
+    const g = parseMermaid('graph TD\n  C ==> D --> E')
+    expect(g.edges.map((e) => [e.source, e.target])).toEqual([['C', 'D'], ['D', 'E']])
+  })
 })
 
 // ============================================================================

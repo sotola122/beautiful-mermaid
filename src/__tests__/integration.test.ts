@@ -417,6 +417,10 @@ describe('renderMermaidSVG – source order', () => {
 // ============================================================================
 
 describe('renderMermaidSVG – edge cases', () => {
+  it('refuses a node bracket that is never closed instead of rendering part of the line', () => {
+    expect(() => renderMermaidSVG('flowchart LR\n  A[unclosed --> B')).toThrow(/unclosed bracket \(line: A\[unclosed --> B\)/)
+  })
+
   it('renders a self-loop (source === target)', () => {
     const svg = renderMermaidSVG(`graph TD
       A[Node] --> A`)
